@@ -115,7 +115,8 @@ struct PreferencesPage: View {
                             }
                     }
                 }
-                Text("Ripple 1.3  ·  Built for this Mac").foregroundStyle(Color.detail).font(.caption)
+                Text("Ripple \(BackgroundService.version)  ·  Built for this Mac")
+                    .foregroundStyle(Color.detail).font(.caption)
             }.padding(.horizontal, 30).padding(.bottom, 30)
         }.onAppear { model.refreshPermissions?() }
     }

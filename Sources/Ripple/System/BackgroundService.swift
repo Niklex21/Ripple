@@ -55,6 +55,12 @@ enum BackgroundService {
     }()
     static let label = identifier + ".session"
     static let file = label + ".plist"
+    static var version: String {
+        guard let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+            let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+        else { return "Dev" }
+        return "\(version) (\(build))"
+    }
 
     static var configuredService: SMAppService? {
         let bundle = Bundle.main
@@ -150,6 +156,7 @@ enum BackgroundService {
         }
         let result = status
         print("Login service:", result.rawValue)
+        print("Ripple version:", version)
         for app in residents {
             print(
                 "Ripple process:", app.processIdentifier, app.activationPolicy == .accessory ? "menu-bar" : "regular",

@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "${0:A:h:h}"
 source Scripts/identity.sh
+source Scripts/signing.sh
+ripple_choose_signer
 export SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
 swift build -c release -j 3
 bin="$(swift build -c release --show-bin-path)"
@@ -19,8 +21,11 @@ fi
 plutil -lint "$app/Contents/Info.plist" "$app/Contents/Library/LaunchAgents/$agent"
 xcrun swift Scripts/Icon.swift "$build/AppIcon.iconset"
 iconutil -c icns "$build/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
-codesign --force --sign - --identifier "$bundle_id" --timestamp=none "$app"
+codesign --force --sign "$signing_identity" --identifier "$bundle_id" --timestamp=none "$app"
 codesign --verify --deep --strict "$app"
+if ripple_bundle_matches "$installed_app"; then
+    ripple_check_replacement "$installed_app" "$app"
+fi
 # Never overwrite a running Mach-O in place. The staging flag also supports
 # checking an update while an older copy of Ripple is still in use.
 if [[ "${1:-}" == "--staged" ]]; then

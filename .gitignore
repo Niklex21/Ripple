@@ -12,3 +12,4 @@ output/playwright/
 *.pem
 *.key
 .ripple-bundle-id
+.ripple-signing-identity

@@ -8,16 +8,32 @@ Built in Swift and SwiftUI for macOS 15 and later. Ripple has no third-party pac
 
 The screenshots use sample readings. In the app the colored bars show supported hardware levels. [See an edge slider in practice](Previews/Practice.png).
 
-## Build and open
+## Install from source
 
-Use a Mac with Xcode and a macOS SDK that includes Foundation Models. In the project directory, run
+Use a Mac with Xcode and a macOS SDK that includes Foundation Models. For permissions that carry over to future builds, choose a signing identity [before your first install](#keep-permissions-across-updates). In the project directory, run
 
 ```sh
-./Scripts/build.sh
-open dist/Ripple.app
+./Scripts/install.sh
+open "$HOME/Applications/Ripple.app"
 ```
 
-For automatic startup, quit Ripple first, put the built app in `~/Applications` and open it from there. Enable **Preferences → Background → Start at login**. The [launcher](Open%20Ripple.command) prefers an installed copy and builds from source if no copy exists. The repository includes source and sample images. The locally signed app stays in `dist/`.
+The [launcher](Open%20Ripple.command) opens the installed copy and runs the installer if it’s missing. To start quietly at login, enable **Preferences → Background → Start at login**.
+
+### Keep permissions across updates
+
+Use the same bundle identifier, signing identity and installation folder each time. Ripple reuses the installed app’s signing identity automatically. **For routine updates**, close Ripple’s windows and run
+
+```sh
+./Scripts/install.sh --restart
+```
+
+This updates an idle menu bar copy in place and checks that it restarted. It won’t force-quit Ripple or turn on a disabled login item. You can also quit Ripple yourself, run `./Scripts/install.sh` and open it again. Use `RIPPLE_INSTALL_DIR` to choose a different absolute installation folder.
+
+For your **first signed install**, run `security find-identity -v -p codesigning` to list your local signing identities. If you have an Apple Development certificate with its private key in Keychain, copy its 40-character fingerprint into a file named `.ripple-signing-identity` in this checkout. Alternatively, pass the fingerprint or full identity name in `RIPPLE_SIGNING_IDENTITY` for the first install. If you previously built Ripple with a custom bundle ID, keep that ID in `.ripple-bundle-id`. Both files are ignored by Git. You never need to export a private key.
+
+Without a configured or previously installed signing identity, the build uses an ad-hoc signature. macOS can request access again after each ad-hoc rebuild. **When switching to a certificate**, approve the installed copy once in Accessibility. Spotify Automation and Screen Recording are separate permissions requested only when needed. macOS controls these choices and can ask again after a reset or identity change. [Apple explains how macOS recognizes app updates](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements).
+
+Before replacing a certificate-signed app, Ripple checks that each build satisfies the other’s signing requirements. It stops if the old signature is invalid, a required identity is missing, or a build would revert to ad-hoc signing. The installer never edits privacy settings.
 
 ## First minute
 
@@ -39,7 +55,7 @@ The recommended location is `~/Applications/Ripple.app`. **Preferences → Backg
 - **Manage…** opens **System Settings → General → Login Items & Extensions**. Turn off Ripple there to stop automatic startup. The app respects that choice.
 - If the menu says **Needs Accessibility**, go to **System Settings → Privacy & Security → Accessibility**. Enable the installed copy. If needed, click **+**, press **⌘⇧G**, and enter `~/Applications/Ripple.app`. An older build in the project folder may have its own permission entry. After approval, Ripple checks again automatically.
 
-The app bundles one per-user launch agent registered with macOS Service Management. It runs only in a graphical login session. There is no separate watchdog process or administrator service. The local status check reports the running app’s own readiness and the saved choice separately.
+The app bundles one per-user launch agent registered with macOS Service Management. It runs only in a graphical login session. There is no separate watchdog process or administrator service. The local status check reports the installed version, the running app’s readiness and the saved choice separately.
 
 ```sh
 "$HOME/Applications/Ripple.app/Contents/MacOS/Ripple" --login status
@@ -122,7 +138,7 @@ With global shortcuts enabled, hold **Control + Option + Command** and press **S
 - Push to talk holds a call app’s shortcut. Ripple does not open the microphone, detect whether a call is muted or override meeting policies. Shortcut support varies by app version, language, settings and focus.
 - Raw touch tracking, display brightness and keyboard backlight use dynamically loaded private macOS interfaces. The build script signs the app locally. A macOS update can affect these interfaces. The app uses the system’s default compatible trackpad. Brightness targets the built-in display when available. Audio adjustment needs a software-controllable output. Double-tap mute requires a writable system mute switch.
 - If the Live view shows no contacts, use **Preferences → Reconnect**, then reopen Ripple if necessary. If a three-finger tap opens Look Up, select Force Click for Look Up in macOS Trackpad settings. If another gesture overlaps a system gesture, change its modifier, disable it or pause that app’s profile.
-- If you move or rebuild the app after granting access, macOS may require a new permission grant for the current copy. Keep one copy in a stable location. No privacy settings are changed by the build or test scripts.
+- Grant access to the installed copy. For rebuilds, follow [Keep permissions across updates](#keep-permissions-across-updates).
 
 ## Local development
 
@@ -133,7 +149,9 @@ Open `Package.swift` in Xcode or use the installed Swift toolchain with a recent
 ./Scripts/verify.sh
 ```
 
-The build script creates the icon, builds the release executable, packages the application and verifies its local signature. It leaves the installed copy alone. With local ad-hoc signing, each rebuild can change the app’s signature. If replacing a registered build, check the status first and preserve the user’s choice. For an enabled agent, unregister the old copy with `--login disable` before replacement and register the new one with `--login enable`. macOS may need fresh Accessibility approval. Use `./Scripts/verify.sh --staged` to leave both the installed copy and `dist` alone during development. The verification script rebuilds the bundle, runs the test suite, sends input only to Ripple’s own hidden views, replays all eleven features in practice and renders light and dark screenshots under `.build/previews`. It does not take a desktop screenshot, install an event tap, change audio levels or post system input. The Apple Event test sends commands only to a simulated player in its own test process.
+The build script creates the icon, builds the release executable and verifies the signed application in `dist/Ripple.app`. Both commands leave the installation alone. Use `./Scripts/verify.sh --staged` to keep `dist` unchanged as well.
+
+The verification script runs the test suite, sends input only to Ripple’s hidden views, replays all eleven features in practice and renders light and dark screenshots under `.build/previews`. It does not take a desktop screenshot, install an event tap, change audio levels or post system input. The Apple Event test sends commands only to a simulated player in its own process. For certificate-signed builds the script also checks a changed, re-signed copy and verifies that an ad-hoc replacement is rejected.
 
 For a separate one-second read-only hardware check, run `dist/Ripple.app/Contents/MacOS/Ripple --probe`. It reports counts and device availability without recording contact locations. A zero count during an idle second does not establish whether actual touches work. Accessibility reported from a terminal process may differ from the Finder-launched app.
 
@@ -141,4 +159,4 @@ For a separate one-second read-only hardware check, run `dist/Ripple.app/Content
 
 The suite checks gesture recognition, app mappings, saved-setting migration, playback reversal and cancellation, Spotify position units, double-tap timing, pointer anchoring, zero brightness, temporary volume restoration, window positioning, saved draft contents and drawing. The visual checks exercise the practice input route and render 29 views in each appearance.
 
-Live permission prompts, physical haptic feel, third-party player behavior and peripheral compatibility need on-device checks. Test changes to login registration with a packaged copy. To keep an existing private build identity, put only its bundle identifier in a local `.ripple-bundle-id` file before building. This file is ignored by Git.
+Live permission prompts, physical haptic feel, third-party player behavior and peripheral compatibility need on-device checks. For a live update check, compare `--login status` before and after a signed install. Look for the new build number and a new process ID with the same gesture readiness and login setting.

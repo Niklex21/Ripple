@@ -11,4 +11,5 @@ program="$app/Contents/MacOS/Ripple"
 "$program" --render .build/previews/release --all
 "$program" --render .build/previews/release-dark --small --dark --all
 codesign --verify --deep --strict --verbose=2 "$app"
+./Scripts/verify-signing.sh "$app"
 echo "Light and dark appearance checks are in .build/previews."
