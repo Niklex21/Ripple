@@ -136,10 +136,21 @@ enum BackgroundService {
         }
     }
 
-    static func stateForProcess(_ pid: pid_t) -> String? {
-        guard let value = UserDefaults.standard.string(forKey: stateKey) else { return nil }
+    // Immediately after a restart the process can exist before the new
+    // session has propagated through UserDefaults. Only the status command
+    // waits for it. The menu bar app never waits on its own publication.
+    static func stateForProcess(
+        _ pid: pid_t, waitForLaunch: Bool = false,
+        read: () -> String? = { UserDefaults.standard.string(forKey: stateKey) }
+    ) -> String? {
         let prefix = String(pid) + " "
-        return value.hasPrefix(prefix) ? String(value.dropFirst(prefix.count)) : nil
+        for attempt in 0...(waitForLaunch ? 15 : 0) {
+            if attempt > 0 { RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1)) }
+            if let value = read(), value.hasPrefix(prefix) {
+                return String(value.dropFirst(prefix.count))
+            }
+        }
+        return nil
     }
 
     /// Used from the packaged executable for local setup and verification.
@@ -161,7 +172,11 @@ enum BackgroundService {
             print(
                 "Ripple process:", app.processIdentifier, app.activationPolicy == .accessory ? "menu-bar" : "regular",
                 app.isActive ? "foreground" : "background", app.bundleURL?.path ?? "")
-            if let state = stateForProcess(app.processIdentifier) { print("Live gestures:", state) }
+            if let state = stateForProcess(app.processIdentifier, waitForLaunch: verb == "status") {
+                print("Live gestures:", state)
+            } else if verb == "status" {
+                print("Live gestures: Waiting for Ripple")
+            }
             let prefix = String(app.processIdentifier) + " "
             if let report = UserDefaults.standard.string(forKey: motionKey), report.hasPrefix(prefix) {
                 print("Slider check:", String(report.dropFirst(prefix.count)))

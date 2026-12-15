@@ -24,6 +24,15 @@ struct BackgroundTests {
         #expect(policy.delay(wanted: true, healthy: false) == 2)
     }
 
+    @Test func statusWaitsForNewSessionAndRejectsStaleProcessIDs() {
+        var reports = ["171 Enabled", "17 Needs Accessibility"].makeIterator()
+        let result = BackgroundService.stateForProcess(17, waitForLaunch: true) { reports.next() }
+        #expect(result == "Needs Accessibility")
+        #expect(BackgroundService.stateForProcess(17) { "18 Enabled" } == nil)
+        #expect(BackgroundService.stateForProcess(17) { nil } == nil)
+        #expect(BackgroundService.stateForProcess(17) { "17 Enabled" } == "Enabled")
+    }
+
     @Test func bundledServiceRunsOnlyForLoggedInUserAndHonorsQuit() throws {
         let base = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources")
