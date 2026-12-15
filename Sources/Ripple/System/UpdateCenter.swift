@@ -139,12 +139,13 @@ final class UpdateCenter {
             throw (error as? UpdateFailure) ?? UpdateFailure.build
         }
         try Task.checkCancellation()
-        message = "Ready to install \(release.version). Close Ripple’s windows to finish."
+        message = "Update ready. Ripple will restart when its windows are closed and the trackpad is idle."
         while !isIdle() {
             try await Task.sleep(for: .seconds(10), tolerance: .seconds(2))
         }
         try Task.checkCancellation()
         installing = true
+        message = "Installing Ripple \(release.version)…"
         let pid = getpid()
         let previous = localBuild
         // The installer runs independently and rechecks idleness. On success

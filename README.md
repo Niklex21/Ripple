@@ -126,7 +126,7 @@ The default hold is 320 ms. Left and right are from your perspective, with the t
 | **Radial menu** | Pull two fingers straight up about one sixth of the trackpad height from bottom center. Steer with both and lift. A third finger cancels. |
 | **Thumb controls** | Hold a thumb in the lower corner and use the four [app commands](#thumb-controls) above. |
 | **Edge sliders** | The left edge controls display brightness from 0 to 100%. Slide up to brighten again from zero. The right controls volume, the top scrubs playback and the bottom controls keyboard lighting. Reassign any edge in settings. **Double-tap the middle of the volume edge** to mute the output, then repeat to unmute at the same level. The toggle follows the volume assignment. |
-| **Peek** | Hold the lower right corner for the next window behind the current one. Lift to return or physically click to switch. The thumb and Peek corners can be reversed. |
+| **Peek** | Hold the lower right corner for a snapshot of the window behind the current one. Lift to return or physically click to switch. Small windows stay at native resolution. Large windows scale down to fit above the caption. You can reverse the thumb and Peek corners. |
 | **Window throw** | Point at a blank area of a resizable front window’s title bar. Swipe two fingers sideways to tile, flick farther and faster toward another display to send it there, pinch to minimize or spread to fill. Pause on a tile to pair with a recent app, then slide to adjust the split. Lift to apply. Add **Restore** to the wheel to return a resized window to its saved frame. |
 | **Precision dial** | Hold Option and rotate two fingers. Widen the span for smaller steps. Default is volume. You can choose zoom, brush size, tabs, media, scrolling or supported numeric controls under the pointer. |
 | **Frame capture** | Open **Frame** from the wheel or menu bar. Place two fingers at opposite corners, then lift both. Swipe with one finger or press an arrow key. Left copies the image, up recognizes and copies text, right pins a reference, and down creates an unsent Codex draft. You can also drag a rectangle and click an action. |
@@ -172,5 +172,7 @@ Forks should change the repository URL in `UpdateRelease.swift`, update the test
 ### What the tests cover
 
 The suite checks gesture recognition, app mappings, saved-setting migration, playback reversal and cancellation, Spotify position units, double-tap timing, pointer anchoring, zero brightness, temporary volume restoration, window positioning, saved draft contents and drawing. The visual checks exercise the practice input route and render 29 views in each appearance.
+
+Run `./Scripts/verify-restart.sh` on a signing Mac to exercise a self-update in a disposable, windowless test app. It checks that the second process actually starts. It leaves the real app and login service alone.
 
 Live permission prompts, physical haptic feel, third-party player behavior and peripheral compatibility need on-device checks. For a live update check, compare `--login status` before and after a signed install. Look for the new build number and a new process ID with the same gesture readiness and login setting.

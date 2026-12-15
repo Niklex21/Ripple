@@ -60,7 +60,7 @@ xcrun swift Scripts/Install.swift "$installed_app" "$candidate" "$bundle_id" "$m
 codesign --verify --deep --strict "$installed_app"
 if [[ -e "$staging/.exchanging" ]]; then /bin/rm -- "$staging/.exchanging"; fi
 echo "Installed $installed_app"
-if [[ "$mode" == automatic && "${PWD:h:h}" == "${TMPDIR:A}" &&
+if [[ "$mode" == automatic && "${PWD:h:h:A}" == "${TMPDIR:A}" &&
       "${PWD:h:t}" == RippleUpdate-????????-????-????-????-???????????? && "${PWD:t}" == Ripple ]]; then
     scratch="${PWD:h}"
     cd "$TMPDIR"

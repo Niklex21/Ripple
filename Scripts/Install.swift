@@ -69,9 +69,15 @@ require(
         && files.fileExists(atPath: staged.appendingPathComponent(job).path), "Invalid staging bundle.")
 require(!installed || Bundle(url: destination)?.bundleIdentifier == bundleID, "Different app at destination.")
 
+// When the app starts its own installer, AppKit can report the parent as
+// running until the installer itself exits. Signal 0 only tests existence.
+func exists(_ pid: pid_t) -> Bool {
+    pid > 0 && (kill(pid, 0) == 0 || errno != ESRCH)
+}
+
 func residents() -> [NSRunningApplication] {
     NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).filter {
-        !$0.isTerminated && $0.activationPolicy != .prohibited
+        !$0.isTerminated && $0.activationPolicy != .prohibited && exists($0.processIdentifier)
     }
 }
 
@@ -83,11 +89,24 @@ func refreshRegistration() {
 }
 
 func waitForApp() -> Bool {
-    waitUntil {
+    if waitUntil({
         let apps = residents()
         return apps.count == 1 && apps[0].executableURL?.standardizedFileURL == program
             && apps[0].isFinishedLaunching
+    }) {
+        return true
     }
+    // A fresh process can query Launch Services independently of any stale
+    // NSRunningApplication instances retained in the installer.
+    let report = run(program.path, ["--login", "status"])
+    return report.ok
+        && report.output.split(separator: "\n").contains { line in
+            let parts = line.split(separator: " ", maxSplits: 5)
+            guard line.hasPrefix("Ripple process: "), parts.count == 6, let pid = Int32(parts[2]),
+                parts[5] == destination.path
+            else { return false }
+            return exists(pid)
+        }
 }
 
 // SMAppService may still be removing the old job after unregister returns.
@@ -140,17 +159,32 @@ let jobChanged =
         andPath: staged.appendingPathComponent(job).path)
 let refreshService = enabled && (jobChanged || wasAdHoc)
 
+func restorePreviousSession() {
+    guard running != nil, residents().isEmpty else { return }
+    if enabled {
+        run("/bin/launchctl", ["kickstart", service])
+    } else {
+        run("/usr/bin/open", ["-gj", destination.path, "--args", "--background"])
+    }
+}
+
 if let running {
+    let pid = running.processIdentifier
     require(
-        idle(running) && running.terminate() && waitUntil { running.isTerminated },
+        idle(running) && exists(pid) && running.terminate() && waitUntil { !exists(pid) },
         "Could not quit Ripple normally. The installed app is unchanged.")
 }
 require(residents().isEmpty, "Another copy of Ripple is running. The installed app is unchanged.")
 if installed {
-    try Data().write(to: staged.deletingLastPathComponent().appendingPathComponent(".exchanging"))
+    do {
+        try Data().write(to: staged.deletingLastPathComponent().appendingPathComponent(".exchanging"))
+    } catch {
+        restorePreviousSession()
+        throw error
+    }
     if refreshService { unregisterEnabledService() }
     guard exchange() else {
-        if refreshService { registerService() }
+        if refreshService { registerService() } else { restorePreviousSession() }
         require(false, "Could not exchange app contents. The previous files are intact.")
         exit(1)
     }
@@ -161,7 +195,7 @@ if installed {
 if !run("/usr/bin/codesign", ["--verify", "--deep", "--strict", destination.path]).ok {
     if installed && exchange() {
         refreshRegistration()
-        if refreshService { registerService() }
+        if refreshService { registerService() } else { restorePreviousSession() }
     }
     require(false, "Installed signature check failed. Check the previous copy and staging folder.")
 }
