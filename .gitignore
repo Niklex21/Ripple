@@ -1,0 +1,14 @@
+.build/
+.swiftpm/
+.DS_Store
+dist/
+*.xcuserstate
+xcuserdata/
+output/playwright/
+.playwright-cli/
+.env
+.env.*
+*.p12
+*.pem
+*.key
+.ripple-bundle-id
