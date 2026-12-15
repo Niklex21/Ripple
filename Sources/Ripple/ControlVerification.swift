@@ -245,6 +245,19 @@ extension Verification {
             timestamp += 0.17
         }
         guard model.live.title == "Mute / Unmute", !pointer.holding else { throw Failure.state("Volume double-tap") }
+        for (x, command) in [(0.02, MediaCommand.previous), (0.5, .playPause), (0.98, .next)] {
+            for _ in 0..<2 {
+                emit([Contact(1, x, 0.02)], timestamp)
+                emit([], timestamp + 0.07)
+                emit([], timestamp + 0.094)
+                timestamp += 0.17
+            }
+            guard model.live.title == command.title, model.live.mediaTap == command,
+                !pointer.holding, !coordinator.gate.installed
+            else {
+                throw Failure.state("Media double-tap " + command.title)
+            }
+        }
         var ahead = false, behind = false
         for n in 0...120 {
             emit(Demo.scrub(.top, fraction: Double(n) / 120), timestamp)
@@ -255,7 +268,7 @@ extension Verification {
         guard ahead && behind && !pointer.holding && !coordinator.gate.installed else {
             throw Failure.state("Bidirectional playback preview")
         }
-        print("Thumb pulse timing, volume double-tap and reversible playback preview passed.")
+        print("Thumb pulse timing, volume and media double-taps and reversible playback preview passed.")
         model.page = .feature(.wheel)
         emit([Contact(1, 0.43, 0.98), Contact(2, 0.57, 0.98)], timestamp)
         emit([Contact(1, 0.43, 0.65), Contact(2, 0.57, 0.65)], timestamp + 0.1)

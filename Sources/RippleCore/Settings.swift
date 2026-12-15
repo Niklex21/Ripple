@@ -429,6 +429,11 @@ public struct Preferences: Codable, Equatable, Sendable {
         get { backgroundSpotifyOverride ?? false }
         set { backgroundSpotifyOverride = newValue ? true : nil }
     }
+    private var doubleTapMediaOverride: Bool?
+    public var doubleTapMedia: Bool {
+        get { doubleTapMediaOverride ?? true }
+        set { doubleTapMediaOverride = newValue ? nil : false }
+    }
     private var doubleTapMuteOverride: Bool?
     public var doubleTapMute: Bool {
         get { doubleTapMuteOverride ?? true }

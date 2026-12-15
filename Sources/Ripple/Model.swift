@@ -36,6 +36,7 @@ final class LiveReadout {
     var strength: Double { contacts.map(\.strength).max() ?? 0 }
     var heldLevel = 0.5
     var outputMuted = false
+    var mediaTap: MediaCommand?
     var adjustment: Adjustment?
     var levels: [Adjustment: Double] = [:]
     var currentProfile: Profile?
@@ -51,6 +52,7 @@ final class LiveReadout {
         detail = "\(Int((level*100).rounded()))%"
     }
     func reset() {
+        mediaTap = nil
         contacts = []
         feature = nil
         edge = nil
@@ -96,6 +98,7 @@ final class LiveReadout {
         }
     }
     func show(_ fingerprint: GestureEvent, profile: Profile) {
+        mediaTap = nil
         switch fingerprint {
         case .begin(let action):
             feature = action
@@ -126,6 +129,10 @@ final class LiveReadout {
             } else {
                 detail = n > 0 ? "Increase" : "Decrease"
             }
+        case .media(let command):
+            mediaTap = command
+            title = command.title
+            detail = "Double-tap the playback edge"
         case .toggleMute:
             title = "Mute / Unmute"
             detail = "Double-tap the volume edge"

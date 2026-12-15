@@ -71,6 +71,23 @@ actor Spotify {
         return request
     }
 
+    nonisolated static func transport(_ command: MediaCommand, pid: pid_t) -> NSAppleEventDescriptor {
+        let code: AEEventID
+        switch command {
+        case .playPause: code = 0x506C5073  // PlPs
+        case .previous: code = 0x50726576  // Prev
+        case .next: code = 0x4E657874  // Next
+        }
+        return NSAppleEventDescriptor(
+            eventClass: 0x73706679, eventID: code,  // spfy
+            targetDescriptor: NSAppleEventDescriptor(processIdentifier: pid),
+            returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+    }
+
+    func control(_ command: MediaCommand, pid: pid_t) throws {
+        _ = try send(Self.transport(command, pid: pid))
+    }
+
     private func send(_ event: NSAppleEventDescriptor) throws -> NSAppleEventDescriptor? {
         try Task.checkCancellation()
         let reply = try event.sendEvent(options: [.waitForReply, .neverInteract], timeout: 0.24)

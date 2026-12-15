@@ -54,6 +54,20 @@ struct Trackpad: View {
                         .opacity(opacity(.edges))
                         .onTapGesture { select(.edges) }
                         .allowsHitTesting(interactive)
+                        if focus == .edges, action == .seek, model.prefs.doubleTapMedia {
+                            ForEach(MediaCommand.allCases, id: \.self) { command in
+                                let along: CGFloat = command == .previous ? 0.13 : command == .next ? 0.87 : 0.50
+                                let x = edge.vertical ? (edge == .left ? 19 : w - 19) : w * along
+                                let y = edge.vertical ? h * (1 - along) : (edge == .top ? 19 : h - 19)
+                                Image(systemName: command.icon)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(edge.accent)
+                                    .opacity(opacity(.edges))
+                                    .position(x: x, y: y)
+                                    .allowsHitTesting(false)
+                                    .accessibilityLabel("Double-tap for " + command.title)
+                            }
+                        }
                     }
                 }
                 if focus == nil || [.thumb, .peek, .talk, .hush, .wheel].contains(focus) {

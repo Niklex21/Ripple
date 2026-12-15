@@ -35,7 +35,10 @@ struct GestureSettings: View {
                                     .disabled(model.prefs.defaultOff.contains(feature))
                             }
                         }
-                        if model.live.simulated || model.live.feature != nil {
+                        if feature == .edges, let command = model.live.mediaTap, model.prefs.doubleTapMedia {
+                            Label(command.title, systemImage: command.icon)
+                                .font(.callout.weight(.medium)).foregroundStyle(feature.color)
+                        } else if model.live.simulated || model.live.feature != nil {
                             Label(model.live.title, systemImage: "waveform.path.ecg").font(.callout.weight(.medium))
                                 .foregroundStyle(feature.color).lineLimit(1)
                         }
@@ -241,6 +244,10 @@ struct GestureSettings: View {
 
     private func instruction(_ action: Adjustment, on edge: RippleCore.Edge) -> String? {
         switch action {
+        case .seek where model.prefs.doubleTapMedia:
+            edge.vertical
+                ? "Drag to scrub. Double-tap the bottom for previous or the top for next."
+                : "Drag to scrub. Double-tap the left end for previous or the right for next."
         case .seek:
             edge.vertical ? "Slide up to skip ahead or down to rewind." : "Slide left to rewind or right to skip ahead."
         case .volume where model.prefs.doubleTapMute: "Double-tap to mute or unmute."
@@ -282,6 +289,11 @@ struct GestureSettings: View {
                     value: model.setting(\.doubleTapMute))
             }
             if model.controls.edges.values.contains(.seek) {
+                Hairline()
+                InlineToggle(
+                    title: "Double-tap for playback",
+                    info: "Middle to play or pause. Double-tap the ends for previous and next.",
+                    value: model.setting(\.doubleTapMedia))
                 Hairline()
                 InlineToggle(
                     title: "Spotify in the background",

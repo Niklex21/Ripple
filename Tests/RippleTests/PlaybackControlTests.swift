@@ -37,6 +37,7 @@ private final class PlaybackRig {
     var foreground: FrontApp?
     var feedback: [PlaybackControl.Feedback] = []
     var posted: [(UInt16, CGEventFlags, pid_t)] = []
+    var systemKeys: [MediaCommand] = []
     var typing = false
     var keys: [UInt16] { posted.map { $0.0 } }
 
@@ -51,6 +52,9 @@ private final class PlaybackRig {
         browser: { [browser] _ in browser },
         send: { [weak self] code, flags, pid in
             self?.posted.append((code, flags, pid)); return true
+        },
+        systemKey: { [weak self] command in
+            self?.systemKeys.append(command); return true
         },
         show: { [weak self] item in self?.feedback.append(item) })
 
@@ -68,6 +72,67 @@ private final class PlaybackRig {
 
 @MainActor
 struct PlaybackControlTests {
+    @Test func mediaCommandsTargetValidatedYouTubeOnce() async throws {
+        let rig = PlaybackRig(TestBrowser(.youtube))
+        for (index, command) in MediaCommand.allCases.enumerated() {
+            rig.player.media(command, app: rig.target)
+            try await rig.wait { rig.feedback.count > index }
+            #expect(rig.feedback.last?.text == command.title)
+            #expect(rig.feedback.last?.tick == true)
+        }
+        #expect(rig.keys == [35, 40, 45])
+        #expect(rig.posted.map { $0.1 } == [.maskShift, [], .maskShift])
+        #expect(rig.posted.allSatisfy { $0.2 == rig.target.pid })
+        #expect(rig.systemKeys.isEmpty)
+    }
+
+    @Test func mediaCommandsCancelWhenFocusChanges() async throws {
+        for problem in [WebPlayback.Problem.editing, .changed] {
+            let rig = PlaybackRig(TestBrowser(.youtube))
+            await rig.browser.interrupt(problem)
+            rig.player.media(.next, app: rig.target)
+            try await rig.wait { rig.feedback.last?.warning == true }
+            #expect(rig.posted.isEmpty && rig.systemKeys.isEmpty)
+        }
+        let rig = PlaybackRig(TestBrowser(.youtube))
+        rig.player.media(.previous, app: rig.target)
+        rig.player.finish(commit: false)
+        rig.player.media(.playPause, app: rig.target)
+        rig.foreground = nil
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(rig.posted.isEmpty && rig.systemKeys.isEmpty && rig.feedback.isEmpty)
+    }
+
+    @Test func otherAppsGetOnlyMediaKeys() async throws {
+        for app in ["com.apple.TextEdit", "com.apple.Safari"] {
+            let rig = PlaybackRig(TestBrowser(nil), app: app)
+            for (index, command) in MediaCommand.allCases.enumerated() {
+                rig.player.media(command, app: rig.target)
+                try await rig.wait { rig.feedback.count > index }
+            }
+            #expect(rig.systemKeys == [.previous, .playPause, .next])
+            #expect(rig.keys.isEmpty)
+        }
+    }
+
+    @Test func macAndSpotifyCommandsEncodeWithoutPosting() throws {
+        for (command, key, code) in [
+            (MediaCommand.previous, 18, UInt32(0x50726576)), (.playPause, 16, 0x506C5073), (.next, 17, 0x4E657874),
+        ] {
+            let request = Spotify.transport(command, pid: 91234)
+            #expect(request.eventClass == 0x73706679)
+            #expect(request.eventID == code)
+            let pair = InputSender.mediaEvents(command)
+            #expect(pair.count == 2)
+            for (event, state) in zip(pair, [0xA00, 0xB00]) {
+                let native = try #require(NSEvent(cgEvent: event))
+                #expect(native.type == .systemDefined && native.subtype.rawValue == 8)
+                #expect(native.data1 == key << 16 | state)
+                #expect(event.getIntegerValueField(.eventSourceUserData) == InputSender.tag)
+            }
+        }
+    }
+
     @Test func ariaPlayerUsesSiteShortcutsInArdia() async throws {
         let rig = PlaybackRig(TestBrowser(.youtube))
         rig.move(7)

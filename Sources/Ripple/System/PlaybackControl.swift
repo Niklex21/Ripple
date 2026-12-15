@@ -68,6 +68,8 @@ final class PlaybackControl {
         }
     }
 
+    private var transport: Task<Void, Never>?
+    private let systemKey: (MediaCommand) -> Bool
     private var drag: Drag?
     private let activeApp: () -> FrontApp?
     private let show: (Feedback) -> Void
@@ -80,12 +82,14 @@ final class PlaybackControl {
         typing: @escaping (pid_t) -> Bool = { Access.typingField($0) },
         browser: @escaping (pid_t) -> any WebPlaybackSource = { WebPlayback(pid: $0) },
         send: @escaping (UInt16, CGEventFlags, pid_t) -> Bool = { InputSender.tap($0, flags: $1, pid: $2) },
+        systemKey: @escaping (MediaCommand) -> Bool = { InputSender.media($0) },
         show: @escaping (Feedback) -> Void
     ) {
         self.activeApp = activeApp
         self.typing = typing
         self.browser = browser
         self.send = send
+        self.systemKey = systemKey
         self.show = show
     }
 
@@ -105,7 +109,56 @@ final class PlaybackControl {
         }
     }
 
+    func media(_ command: MediaCommand, app: FrontApp) {
+        finish(commit: false)
+        guard app.pid > 0, !app.own, activeApp() == app else { return }
+        let started = ProcessInfo.processInfo.systemUptime
+        transport = Task { [weak self] in
+            guard let self else { return }
+            @MainActor func valid() -> Bool {
+                !Task.isCancelled && activeApp() == app && ProcessInfo.processInfo.systemUptime - started < 0.5
+            }
+            guard valid() else { return }
+            do {
+                let ok: Bool
+                if Preset.matching(app.id) == .browser {
+                    let web = browser(app.pid)
+                    if try await web.resolve()?.player == .youtube {
+                        try await web.validate()
+                        guard valid() else { return }
+                        switch command {
+                        case .previous: ok = send(35, .maskShift, app.pid)  // Shift-P
+                        case .playPause: ok = send(40, [], app.pid)  // K
+                        case .next: ok = send(45, .maskShift, app.pid)  // Shift-N
+                        }
+                    } else {
+                        guard valid() else { return }
+                        ok = systemKey(command)
+                    }
+                } else if app.id == "com.spotify.client",
+                    await Spotify.shared.permission(app.pid, request: false) == .authorized
+                {
+                    guard valid() else { return }
+                    // Never retry a timed-out toggle. The player may have handled it.
+                    try await Spotify.shared.control(command, pid: app.pid)
+                    ok = true
+                } else {
+                    guard valid() else { return }
+                    ok = systemKey(command)
+                }
+                guard valid() else { return }
+                guard ok else { show(.message("Couldn’t send the player command.")); return }
+                show(.init(icon: command.icon, text: command.title, level: nil, tick: true, warning: false))
+            } catch WebPlayback.Problem.editing {
+                if valid() { show(.message("Leave the text field to control playback.")) }
+            } catch {
+                if valid() { show(.message("Player unavailable. Double-tap again.")) }
+            }
+        }
+    }
+
     func finish(commit: Bool) {
+        if !commit { transport?.cancel(); transport = nil }
         guard let drag else { return }
         drag.ended = true
         if !commit || drag.task == nil {

@@ -47,7 +47,7 @@ final class EventGate {
     var selectingFrame = false
     private var wheelScroll = false
     private var ignoreScrollUntil: TimeInterval = 0
-    private var volumeTapUntil: TimeInterval = 0
+    private var edgeTapUntil: TimeInterval = 0
     private(set) var lastTyping: TimeInterval = -.infinity
     var mouseDown: Bool { !heldButtons.isEmpty }
     var installed: Bool { port != nil }
@@ -70,14 +70,14 @@ final class EventGate {
             pointer.relax()
         }
         if !practice {
-            if engine.justTappedVolume { volumeTapUntil = ProcessInfo.processInfo.systemUptime + 0.075 }
+            if engine.justTappedEdge { edgeTapUntil = ProcessInfo.processInfo.systemUptime + 0.075 }
             if let gesture = engine.active { active = gesture } else if active != nil { clearClaims() }
         }
     }
 
     func release() {
         pointer.cancel()
-        volumeTapUntil = 0
+        edgeTapUntil = 0
         clearClaims()
     }
 
@@ -204,7 +204,7 @@ final class EventGate {
             case .leftMouseDown, .rightMouseDown, .otherMouseDown:
                 // A touch-only tap can synthesize a click just after lift
                 // if Tap to Click is on. Never deliver its matching up alone.
-                if claimed || (button == 0 && now < volumeTapUntil) {
+                if claimed || (button == 0 && now < edgeTapUntil) {
                     ignoredButtonUps.insert(button)
                     if active == .peek && button == 0 { _ = onPeekClick?() }
                     return false
@@ -246,6 +246,31 @@ enum InputSender {
     @discardableResult static func tap(_ key: UInt16, flags: CGEventFlags = [], pid: pid_t) -> Bool {
         guard self.key(key, flags: flags, down: true, pid: pid) else { return false }
         return self.key(key, flags: flags, down: false, pid: pid)
+    }
+
+    // NX_SUBTYPE_AUX_CONTROL_BUTTONS. Build both halves before posting either.
+    static func mediaEvents(_ command: MediaCommand) -> [CGEvent] {
+        let code: Int
+        switch command {
+        case .playPause: code = 16
+        case .next: code = 17
+        case .previous: code = 18
+        }
+        return [0xA00, 0xB00].compactMap { state in
+            let event = NSEvent.otherEvent(
+                with: .systemDefined, location: .zero, modifierFlags: .init(rawValue: UInt(state)),
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: 0, context: nil,
+                subtype: 8, data1: (code << 16) | state, data2: -1)?.cgEvent
+            event?.setIntegerValueField(.eventSourceUserData, value: tag)
+            return event
+        }
+    }
+
+    static func media(_ command: MediaCommand) -> Bool {
+        let events = mediaEvents(command)
+        guard events.count == 2 else { return false }
+        for event in events { event.post(tap: .cghidEventTap) }
+        return true
     }
 
     static func middle() {

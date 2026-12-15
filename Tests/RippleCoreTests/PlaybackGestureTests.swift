@@ -22,6 +22,66 @@ final class PlaybackGestureTests: XCTestCase {
         }
     }
 
+    func testPlaybackZonesFollowEveryEdgeAndFireOnlyOnce() {
+        for edge in Edge.allCases {
+            for (value, action) in [
+                (0.02, MediaCommand.previous), (0.17, .previous), (0.19, .playPause),
+                (0.5, .playPause), (0.81, .playPause), (0.83, .next), (0.98, .next),
+            ] {
+                var p = Pad()
+                p.context.profile.edges = [edge: .seek]
+                let x = edge.vertical ? (edge == .left ? 0.02 : 0.98) : value
+                let y = edge.vertical ? 1 - value : (edge == .top ? 0.02 : 0.98)
+                XCTAssertEqual(p.tap(x, y), [])
+                XCTAssertTrue(p.engine.justTappedEdge)
+                XCTAssertEqual(p.tap(x, y), [.media(action)])
+                XCTAssertEqual(p.tap(x, y), [])
+            }
+        }
+    }
+
+    func testMediaTapRejectsMismatchedZonesChangesDragsAndHolds() throws {
+        for change in 0..<8 {
+            var p = Pad()
+            let point = Contact(1, 0.17, 0.02)
+            p.tap(0.17, 0.02)
+            switch change {
+            case 0: XCTAssertEqual(p.tap(0.19, 0.02), [])
+            case 1: XCTAssertEqual(p.tap(0.17, 0.02, gap: 0.35), [])
+            case 2:
+                p.context.preferences.doubleTapMedia = false
+                XCTAssertEqual(p.tap(0.17, 0.02), [])
+                XCTAssertFalse(p.engine.justTappedEdge)
+                let saved = try JSONEncoder().encode(p.context.preferences)
+                XCTAssertFalse(try JSONDecoder().decode(Preferences.self, from: saved).doubleTapMedia)
+            case 3:
+                p.frame([point])
+                XCTAssertTrue(p.frame([Contact(1, 0.5, 0.02)]).contains(.begin(.edges)))
+                XCTAssertEqual(p.frame([]), [.end(.edges, cancelled: false)])
+                XCTAssertEqual(p.tap(0.17, 0.02), [])
+            case 4:
+                p.context.blocked = true
+                XCTAssertEqual(p.tap(0.17, 0.02), [])
+            case 5:
+                p.context.profile.edges[.bottom] = .seek
+                let thumb = Contact(1, 0.08, 0.97)
+                p.frame([thumb])
+                XCTAssertEqual(p.frame([thumb], after: 0.35), [.begin(.thumb)])
+                XCTAssertEqual(p.frame([]), [.end(.thumb, cancelled: false)])
+            case 6:
+                p.tap(0.5, 0.02)
+                p.context.profile.edges[.top] = .volume
+                XCTAssertEqual(p.tap(0.5, 0.02), [])
+            default:
+                p.context.profile.edges[.bottom] = .seek
+                let peek = Contact(1, 0.95, 0.97)
+                p.frame([peek])
+                XCTAssertEqual(p.frame([peek], after: 0.35), [.begin(.peek)])
+                XCTAssertEqual(p.frame([]), [.end(.peek, cancelled: false)])
+            }
+        }
+    }
+
     func testMuteFollowsEveryVolumeEdgeAndPairsOnlyOnce() {
         for (edge, x, y) in [
             (Edge.right, 0.99, 0.48), (.left, 0.02, 0.46),
@@ -30,7 +90,7 @@ final class PlaybackGestureTests: XCTestCase {
             var p = Pad()
             p.context.profile.edges = [edge: .volume]
             XCTAssertEqual(p.tap(x, y), [])
-            XCTAssertTrue(p.engine.justTappedVolume)
+            XCTAssertTrue(p.engine.justTappedEdge)
             XCTAssertFalse(p.engine.tracking)
             XCTAssertEqual(p.tap(x, y), [.toggleMute])
             XCTAssertEqual(p.tap(x, y), [])
@@ -39,11 +99,11 @@ final class PlaybackGestureTests: XCTestCase {
     }
 
     func testMuteRejectsOtherActionsCornersTravelAndDelays() {
-        for (x, y) in [(0.98, 0.08), (0.98, 0.89), (0.02, 0.51), (0.40, 0.02), (0.61, 0.46)] {
+        for (x, y) in [(0.98, 0.08), (0.98, 0.89), (0.02, 0.51), (0.40, 0.98), (0.61, 0.46)] {
             var p = Pad()
             p.tap(x, y)
             XCTAssertEqual(p.tap(x, y), [])
-            XCTAssertFalse(p.engine.justTappedVolume)
+            XCTAssertFalse(p.engine.justTappedEdge)
         }
         for (gap, length) in [(0.14, 0.009), (0.13, 0.3), (0.01, 0.05), (0.47, 0.07)] {
             var p = Pad()
@@ -150,7 +210,7 @@ final class PlaybackGestureTests: XCTestCase {
         json.removeValue(forKey: "appThumbsOverride")
         var p = try JSONDecoder().decode(Preferences.self, from: JSONSerialization.data(withJSONObject: json))
         p.sanitize()
-        XCTAssertTrue(p.appThumbs && p.doubleTapMute)
+        XCTAssertTrue(p.appThumbs && p.doubleTapMute && p.doubleTapMedia)
         XCTAssertFalse(p.backgroundSpotify)
         XCTAssertEqual(p.resolved(for: "com.ardia.browser").thumb.map(\.action), Preset.browser.thumbActions)
         XCTAssertEqual(p.resolved(for: "com.apple.Music").thumb.map(\.action), Preset.music.thumbActions)

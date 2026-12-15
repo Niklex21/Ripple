@@ -92,6 +92,10 @@ final class Actions {
         if model.prefs.haptics { panels.tick(strong) }
     }
 
+    func media(_ command: MediaCommand, app: FrontApp) {
+        playback.media(command, app: app)
+    }
+
     func toggleMute() {
         guard let muted = SpeakerLevel.toggleMute() else { unavailable("This output has no mute switch."); return }
         feedbackTick(strong: true)

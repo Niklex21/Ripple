@@ -22,11 +22,32 @@ public enum Placement: Equatable, Sendable {
     }
 }
 
+public enum MediaCommand: CaseIterable, Equatable, Sendable {
+    case previous, playPause, next
+
+    public var title: String {
+        switch self {
+        case .previous: "Previous"
+        case .playPause: "Play / Pause"
+        case .next: "Next"
+        }
+    }
+
+    public var icon: String {
+        switch self {
+        case .previous: "backward.end.fill"
+        case .playPause: "playpause.fill"
+        case .next: "forward.end.fill"
+        }
+    }
+}
+
 public enum GestureEvent: Equatable, Sendable {
     case begin(Feature)
     case end(Feature, cancelled: Bool)
     case adjust(Adjustment, Int)
     case toggleMute
+    case media(MediaCommand)
     case thumbPress(Int)
     case thumb(Int)
     case middle
@@ -86,14 +107,15 @@ public struct GestureEngine: Sendable {
     public var tracking: Bool { first != nil || quarantined }
 
     // Only the first eligible tap survives the reset between contacts.
-    private struct VolumeTap: Sendable {
+    private struct EdgeTap: Sendable {
+        let event: GestureEvent
         let edge: Edge
         let point: Point
         let liftedAt: Double
         let profile: String
     }
-    private var firstTap: VolumeTap?
-    public private(set) var justTappedVolume = false
+    private var firstTap: EdgeTap?
+    public private(set) var justTappedEdge = false
     private var first: Contact?
     private var began = 0.0
     private var firstPair: [Contact] = []
@@ -146,7 +168,7 @@ public struct GestureEngine: Sendable {
 
     public mutating func update(_ contacts: [Contact], at time: Double, context c: GestureContext) -> [GestureEvent] {
         preparingGesture = false
-        justTappedVolume = false
+        justTappedEdge = false
         guard time.isFinite, time >= (lastTime ?? 0) else { return cancel(untilLift: !contacts.isEmpty) }
         lastTime = time
         if quarantined || c.blocked || c.profile.paused || contacts.count > 3
@@ -522,32 +544,39 @@ public struct GestureEngine: Sendable {
         return action + finish
     }
 
-    private func volumeTap(at time: Double, context c: GestureContext) -> VolumeTap? {
-        guard c.preferences.doubleTapMute, c.has(.edges), active == nil, highCount == 1,
+    private func edgeTap(at time: Double, context c: GestureContext) -> EdgeTap? {
+        guard c.has(.edges), active == nil, highCount == 1,
             starts.count == 1, let point = first?.point, (0.022...0.20).contains(time - began),
             maxTravel < 0.028, maxTouchMovement < 0.028
         else { return nil }
-        // Keep both corners free for held gestures, even with wide sliders.
-        guard
-            let edge = Edge.allCases.first(where: {
-                c.profile.edges[$0] == .volume && $0.distance(point) <= c.preferences.edgeWidth
-                    && (0.18...0.82).contains($0.value(point))
-            })
-        else { return nil }
-        return VolumeTap(edge: edge, point: point, liftedAt: time, profile: c.profile.id)
+        // Resolve shared corners by proximity when two adjacent edges both scrub.
+        let edges = Edge.allCases.filter { $0.distance(point) <= c.preferences.edgeWidth }
+        for edge in edges.sorted(by: { $0.distance(point) < $1.distance(point) }) {
+            let value = edge.value(point)
+            let event: GestureEvent
+            switch c.profile.edges[edge] {
+            case .volume where c.preferences.doubleTapMute && (0.18...0.82).contains(value):
+                event = .toggleMute
+            case .seek where c.preferences.doubleTapMedia:
+                event = .media(value < 0.18 ? .previous : value > 0.82 ? .next : .playPause)
+            default: continue
+            }
+            return EdgeTap(event: event, edge: edge, point: point, liftedAt: time, profile: c.profile.id)
+        }
+        return nil
     }
 
     private mutating func lift(at time: Double, context c: GestureContext) -> [GestureEvent] {
-        if let tap = volumeTap(at: time, context: c) {
+        if let tap = edgeTap(at: time, context: c) {
             let matched =
                 firstTap.map {
-                    $0.edge == tap.edge && $0.profile == tap.profile
+                    $0.edge == tap.edge && $0.profile == tap.profile && $0.event == tap.event
                         && (0.035...0.32).contains(began - $0.liftedAt)
                         && (tap.point - $0.point).physical.magnitude < 0.11
                 } ?? false
             self = GestureEngine()
-            justTappedVolume = true
-            if matched { return [.toggleMute] }
+            justTappedEdge = true
+            if matched { return [tap.event] }
             firstTap = tap
             return []
         }

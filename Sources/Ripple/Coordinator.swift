@@ -551,6 +551,7 @@ final class Coordinator: NSObject {
         }
         if wasEmpty && !points.isEmpty {
             guard let app = frontApp() else { abort(); return }
+            if appVisible && model.live.mediaTap != nil { model.live.mediaTap = nil }
             actions.cancelPlayback()
             sessionApp = app
             practice = !model.active || app.own
@@ -683,6 +684,7 @@ final class Coordinator: NSObject {
                     }
                 default: break
                 }
+            case .media(let command): actions.media(command, app: app)
             case .toggleMute: actions.toggleMute()
             case .thumbPress(let index):
                 presentThumb(app, selected: index)
