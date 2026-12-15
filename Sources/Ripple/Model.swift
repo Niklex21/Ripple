@@ -165,6 +165,7 @@ final class Model {
     var active = false
     var waitingForAccess = false
     var loginStatus: LoginStatus = .unavailable
+    let updates: UpdateCenter
     @ObservationIgnored var onLoginAction: (() -> Void)?
     var globalMessage: String?
     var lastApp = "Default"
@@ -198,6 +199,7 @@ final class Model {
 
     init(defaults: UserDefaults? = nil) {
         self.store = defaults
+        self.updates = UpdateCenter(defaults: defaults)
         if let data = defaults?.data(forKey: Self.key),
             var loaded = try? JSONDecoder().decode(Preferences.self, from: data)
         {

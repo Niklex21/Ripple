@@ -41,6 +41,10 @@ final class Coordinator: NSObject {
     var onStatusChanged: (() -> Void)?
     private var now: Double { ProcessInfo.processInfo.systemUptime }
     private var hasTool: Bool { capture.showing || ink.showing }
+    var readyToUpdate: Bool {
+        !duringSleep && !shuttingDown && !suspendedByMenu && !hasTool && !waitingForTrust
+            && contacts.isEmpty && now - lastFrame > 3
+    }
 
     init(
         _ model: Model, pointer: PointerAnchor = PointerAnchor(),

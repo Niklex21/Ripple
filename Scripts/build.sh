@@ -12,6 +12,9 @@ app="$build/Ripple.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$app/Contents/Library/LaunchAgents" dist
 cp "$bin/Ripple" "$app/Contents/MacOS/Ripple"
 cp Resources/Info.plist "$app/Contents/Info.plist"
+if [[ "$signing_identity" != "-" ]]; then
+    /usr/bin/plutil -insert RippleCanUpdate -bool true "$app/Contents/Info.plist"
+fi
 agent="${bundle_id}.session.plist"
 cp "Resources/${default_id}.session.plist" "$app/Contents/Library/LaunchAgents/$agent"
 if [[ "$bundle_id" != "$default_id" ]]; then

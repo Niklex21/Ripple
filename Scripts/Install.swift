@@ -51,7 +51,8 @@ require(CommandLine.arguments.count == 6, "Run Scripts/install.sh from the proje
 let destination = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileURL
 let staged = URL(fileURLWithPath: CommandLine.arguments[2]).standardizedFileURL
 let bundleID = CommandLine.arguments[3]
-let restart = CommandLine.arguments[4] == "restart"
+let automatic = CommandLine.arguments[4] == "automatic"
+let restart = automatic || CommandLine.arguments[4] == "restart"
 let files = FileManager.default
 let program = destination.appendingPathComponent("Contents/MacOS/Ripple")
 let label = bundleID + ".session"
@@ -111,6 +112,17 @@ func exchange() -> Bool {
 
 let instances = residents()
 let running = instances.first
+if automatic {
+    let env = ProcessInfo.processInfo.environment
+    guard let pid = Int32(env["RIPPLE_UPDATE_PID"] ?? ""), pid > 0,
+        running?.processIdentifier == pid,
+        let old = Int(env["RIPPLE_OLD_BUILD"] ?? ""), let new = Int(env["RIPPLE_NEW_BUILD"] ?? ""), new > old,
+        Bundle(url: destination)?.infoDictionary?["CFBundleVersion"] as? String == String(old),
+        Bundle(url: staged)?.infoDictionary?["CFBundleVersion"] as? String == String(new)
+    else { exit(1) }
+    // Finish the exchange even when launchd cleans up the old app's process group.
+    if getpgrp() == getpgid(pid) { require(setpgid(0, 0) == 0, "Cannot isolate the installer.") }
+}
 if let running {
     require(
         restart && instances.count == 1 && running.executableURL?.standardizedFileURL == program && idle(running),

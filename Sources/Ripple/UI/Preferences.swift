@@ -40,6 +40,22 @@ struct PreferencesPage: View {
                             model.onLoginAction?()
                         }.disabled(model.loginStatus == .unavailable)
                     }
+                    Hairline()
+                    SettingRow("Automatic updates", info: model.updates.message, icon: "arrow.triangle.2.circlepath") {
+                        if model.updates.busy {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Button(model.updates.canInstall ? "Update" : "Check now") { model.updates.performAction() }
+                                .disabled(!model.updates.supported)
+                        }
+                        Toggle(
+                            "Automatic updates",
+                            isOn: Binding(
+                                get: { model.updates.automatic }, set: { model.updates.setAutomatic($0) }
+                            )
+                        ).toggleStyle(.switch).controlSize(.small)
+                            .disabled(!model.updates.supported || model.updates.installing)
+                    }
                 }
                 SectionTitle("Access")
                 Surface {

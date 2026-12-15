@@ -168,6 +168,13 @@ enum BackgroundService {
         let result = status
         print("Login service:", result.rawValue)
         print("Ripple version:", version)
+        let updates = UpdateCenter(defaults: .standard)
+        print("Automatic updates:", updates.automatic ? "on" : "off")
+        if let date = UserDefaults.standard.object(forKey: UpdateCenter.lastCheck) as? Date {
+            print(
+                "Last verified update check:", date, "build",
+                UserDefaults.standard.integer(forKey: UpdateCenter.lastBuild))
+        }
         for app in residents {
             print(
                 "Ripple process:", app.processIdentifier, app.activationPolicy == .accessory ? "menu-bar" : "regular",
@@ -178,6 +185,9 @@ enum BackgroundService {
                 print("Live gestures: Waiting for Ripple")
             }
             let prefix = String(app.processIdentifier) + " "
+            if let report = UserDefaults.standard.string(forKey: UpdateCenter.statusKey), report.hasPrefix(prefix) {
+                print("Update status:", String(report.dropFirst(prefix.count)))
+            }
             if let report = UserDefaults.standard.string(forKey: motionKey), report.hasPrefix(prefix) {
                 print("Slider check:", String(report.dropFirst(prefix.count)))
             }

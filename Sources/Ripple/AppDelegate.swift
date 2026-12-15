@@ -32,6 +32,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         statusMenu.delegate = self
         item.menu = statusMenu
         coordinator.start()
+        model.updates.isIdle = { [weak self] in
+            guard let self, self.running, self.coordinator.readyToUpdate, !NSApp.isActive,
+                NSApp.activationPolicy() == .accessory, NSEvent.pressedMouseButtons == 0
+            else { return false }
+            return !NSApp.windows.contains {
+                $0.isMiniaturized || ($0.isVisible && $0.frame.width > 48 && $0.frame.height > 40)
+            }
+        }
+        model.updates.start()
         updateStatus()
         if mode.showsSettings { show() }
     }
@@ -66,8 +75,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         show(); return true
     }
 
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if model.updates.installing && !model.updates.isIdle() { return .terminateCancel }
+        return .terminateNow
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         running = false
+        model.updates.stop()
         coordinator.stop()
         BackgroundService.publish(nil)
         if let status { NSStatusBar.system.removeStatusItem(status) }
@@ -168,11 +183,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
         }
         menu.addItem(.separator())
         add(menu, "Preferences…", #selector(preferences), symbol: "gearshape")
+        add(menu, "Check for Updates…", #selector(checkUpdates), symbol: "arrow.triangle.2.circlepath")
         add(menu, "Quit Ripple", #selector(quit), "q", symbol: "power")
     }
     func menuDidClose(_ menu: NSMenu) { coordinator.statusMenu(false) }
 
     @objc func preferences() { model.page = .preferences; show() }
+    @objc func checkUpdates() {
+        preferences()
+        model.updates.checkNow()
+    }
     @objc func toggle() { coordinator.toggle() }
     @objc func pauseGestures() { coordinator.pause() }
     @objc func wheel() { DispatchQueue.main.async { [weak self] in self?.coordinator.openMenu(preview: false) } }

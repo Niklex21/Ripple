@@ -21,7 +21,7 @@ The [launcher](Open%20Ripple.command) opens the installed copy and runs the inst
 
 ### Keep permissions across updates
 
-Use the same bundle identifier, signing identity and installation folder each time. Ripple reuses the installed app’s signing identity automatically. **For routine updates**, close Ripple’s windows and run
+Use the same bundle identifier, signing identity and installation folder each time. Ripple reuses the installed app’s signing identity automatically. For [automatic updates](#automatic-updates), enable the switch in Preferences. **To install your own checkout**, close Ripple’s windows and run
 
 ```sh
 ./Scripts/install.sh --restart
@@ -34,6 +34,14 @@ For your **first signed install**, run `security find-identity -v -p codesigning
 Without a configured or previously installed signing identity, the build uses an ad-hoc signature. macOS can request access again after each ad-hoc rebuild. **When switching to a certificate**, approve the installed copy once in Accessibility. Spotify Automation and Screen Recording are separate permissions requested only when needed. macOS controls these choices and can ask again after a reset or identity change. [Apple explains how macOS recognizes app updates](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements).
 
 Before replacing a certificate-signed app, Ripple checks that each build satisfies the other’s signing requirements. It stops if the old signature is invalid, a required identity is missing, or a build would revert to ad-hoc signing. The installer never edits privacy settings.
+
+### Automatic updates
+
+In a certificate-signed installation, turn on **Preferences → Background → Automatic updates**. Choose **Check now** to check immediately. With automatic updates off, a manual check offers an **Update** button before installing.
+
+Ripple checks the [latest stable GitHub release](https://github.com/Niklex21/Ripple/releases/latest) every 12 hours while running, and retries failed checks after an hour. Only releases signed with the project's dedicated update key are accepted. A push to the main branch alone never triggers an update. The check uses an ephemeral connection to GitHub with no telemetry or device profile. You can turn it off at any time before the restart begins.
+
+Each release includes a small source archive. Ripple verifies the Ed25519 signature on the release metadata and the SHA-256 digest of the archive before extracting anything. It checks for a higher build number and builds in a private temporary directory using the installed Xcode toolchain and the existing local signing identity. Your working tree stays untouched. Ripple waits until you close its windows and finish any active gesture before restarting in the menu bar. Quit still stops Ripple. Keep Xcode and the signing identity available on the Mac. If an update fails, use **Check now** or the local installer above.
 
 ## First minute
 
@@ -154,6 +162,12 @@ The build script creates the icon, builds the release executable and verifies th
 The verification script runs the test suite, sends input only to Ripple’s hidden views, replays all eleven features in practice and renders light and dark screenshots under `.build/previews`. It does not take a desktop screenshot, install an event tap, change audio levels or post system input. The Apple Event test sends commands only to a simulated player in its own process. For certificate-signed builds the script also checks a changed, re-signed copy and verifies that an ad-hoc replacement is rejected.
 
 For a separate one-second read-only hardware check, run `dist/Ripple.app/Contents/MacOS/Ripple --probe`. It reports counts and device availability without recording contact locations. A zero count during an idle second does not establish whether actual touches work. Accessibility reported from a terminal process may differ from the Finder-launched app.
+
+### Preparing a release
+
+Increase the three-part version and build number in `Resources/Info.plist`, run `./Scripts/verify.sh --staged`, and commit and push the reviewed changes. On the release Mac, run `./Scripts/prepare-update.sh` from a clean checkout. The command packages only tracked source files, signs the metadata using the dedicated key in Keychain, and prints the output folder. Publish both `ripple-update.json` and `Ripple-source.zip` together as assets of the latest stable GitHub release tagged `vX.Y.Z` at that commit. Keep the Apple Development signature and the release private key off GitHub.
+
+Forks should change the repository URL in `UpdateRelease.swift`, update the tests, and use their own signing key. For a new channel remove the inherited `RippleUpdatePublicKey` from the source plist, change the Keychain service in `Scripts/Release.swift`, run `xcrun swift Scripts/Release.swift --initialize` once and embed its public output as `RippleUpdatePublicKey` before the first build. Installed clients reject a change of public key. They need a manual update to change channels.
 
 ### What the tests cover
 
