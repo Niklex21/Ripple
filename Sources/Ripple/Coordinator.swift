@@ -16,6 +16,7 @@ final class Coordinator: NSObject {
     let peek = Peek()
     private lazy var actions = Actions(model, panels: panels, windows: windows)
 
+    private var pendingSwitch: (pid: pid_t, task: Task<Void, Never>)?
     private var engine = GestureEngine()
     private var context = GestureContext()
     private var sessionApp: FrontApp?
@@ -73,27 +74,17 @@ final class Coordinator: NSObject {
         gate.onTimeout = { [weak self] in self?.abort() }
         gate.onTyping = { [weak self] in
             guard let self else { return }
+            self.cancelSwitch()
             if self.engine.tracking { self.abort() } else { self.actions.cancelPlayback() }
         }
         gate.onPeekClick = { [weak self] in
-            guard let self, self.model.prefs.peekOnClick else { return false }
-            let events = self.engine.clickPeek()
-            if !events.isEmpty {
-                // The touch-up callback can arrive before the main queue processes
-                // this click. Snapshot its destination, then recheck the front app.
-                let target = self.peek.target
-                let origin = self.sessionApp
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, self.model.active, !self.duringSleep, !self.hasTool,
-                        let origin, origin == FrontApp.current
-                    else { return }
-                    if self.engine.active == .peek {
-                        self.dispatch(events)
-                    } else if self.contacts.isEmpty, let target, !target.focus() {
-                        self.actions.unavailable("Couldn’t switch to this window.")
-                    }
-                }
+            guard let self, self.model.active, self.model.prefs.peekOnClick, !self.duringSleep, !self.hasTool else {
+                return false
             }
+            // Commit the destination on button down. Either anchor can lift
+            // before the main actor gets to perform the switch.
+            let events = self.engine.clickPeek()
+            if !events.isEmpty { self.dispatch(events) }
             return true
         }
         actions.showTool = { [weak self] f in self?.openTool(f) }
@@ -353,7 +344,7 @@ final class Coordinator: NSObject {
 
     @objc private func changedApp(_ note: Notification) {
         guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication else { return }
-        if sessionApp?.pid != app.processIdentifier { abort() }
+        if sessionApp?.pid != app.processIdentifier { abort(activated: app.processIdentifier) }
         if panels.clickable { panels.closeMenu() }
         remember(app)
     }
@@ -461,7 +452,13 @@ final class Coordinator: NSObject {
         ensureSource()
     }
 
-    private func abort(everything: Bool = false) {
+    private func cancelSwitch() {
+        pendingSwitch?.task.cancel()
+        pendingSwitch = nil
+    }
+
+    private func abort(everything: Bool = false, activated: pid_t? = nil) {
+        if pendingSwitch?.pid != activated { cancelSwitch() }
         if engine.active == .thumb { panels.hideFeedback() }
         _ = engine.cancel(untilLift: !contacts.isEmpty)
         gate.release()
@@ -550,6 +547,7 @@ final class Coordinator: NSObject {
             lastCount = points.count
         }
         if wasEmpty && !points.isEmpty {
+            cancelSwitch()
             guard let app = frontApp() else { abort(); return }
             if appVisible && model.live.mediaTap != nil { model.live.mediaTap = nil }
             actions.cancelPlayback()
@@ -707,9 +705,17 @@ final class Coordinator: NSObject {
                 }
             case .adjust(let action, let n): actions.adjust(action, ticks: n, app: app)
             case .switchWindow:
-                let target = peek.target
-                peek.close()
-                if let target, !target.focus() { actions.unavailable("Couldn’t switch to this window.") }
+                guard let target = peek.target else { continue }
+                cancelSwitch()
+                let task = Task { [weak self] in
+                    guard let self, !Task.isCancelled else { return }
+                    self.peek.close()
+                    let switched = await target.focus(from: app.pid)
+                    guard !Task.isCancelled else { return }
+                    self.pendingSwitch = nil
+                    if !switched { self.actions.unavailable("Couldn’t switch to this window.") }
+                }
+                pendingSwitch = (target.app.processIdentifier, task)
             case .highlight(let index):
                 panels.menu.highlighted = index
                 actions.feedbackTick()

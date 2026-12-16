@@ -45,28 +45,66 @@ struct PeekTarget {
         return fallback.map { PeekTarget(app: $0, reference: nil) }
     }
 
-    func focus() -> Bool {
-        guard !app.isTerminated else { return false }
-        var matching: TargetWindow?
-        if let reference {
-            let target = WindowGeometry.flipped(reference.rect, primaryHeight: NSScreen.primaryHeight)
-            let root = Access.application(app.processIdentifier)
-            if let windows = Access.read(root, kAXWindowsAttribute) as? [AXUIElement] {
-                let current = Access.related(root, kAXFocusedWindowAttribute)
-                for element in windows.prefix(35) {
-                    if app.isActive, let current, CFEqual(element, current) { continue }
-                    guard let window = TargetWindow(element), let frame = window.frame,
-                        abs(target.minX - frame.minX) < 3, abs(target.minY - frame.minY) < 3,
-                        abs(target.width - frame.width) < 3, abs(target.height - frame.height) < 3
-                    else { continue }
-                    matching = window
-                    break
-                }
-            }
+    private func matchingWindow(in root: AXUIElement, sameApp: Bool) -> AXUIElement? {
+        guard let reference, let windows = Access.read(root, kAXWindowsAttribute) as? [AXUIElement] else { return nil }
+        let target = WindowGeometry.flipped(reference.rect, primaryHeight: NSScreen.primaryHeight)
+        let current = sameApp ? Access.related(root, kAXFocusedWindowAttribute) : nil
+        return windows.prefix(35).first { element in
+            if let current, CFEqual(element, current) { return false }
+            guard let frame = TargetWindow(element)?.frame else { return false }
+            return abs(target.minX - frame.minX) < 3 && abs(target.minY - frame.minY) < 3
+                && abs(target.width - frame.width) < 3 && abs(target.height - frame.height) < 3
         }
-        let wasActive = app.isActive
-        if !wasActive, !app.activate(options: []) { return false }
-        if let matching { return AXUIElementPerformAction(matching.element, kAXRaiseAction as CFString) == .success }
-        return !wasActive
+    }
+
+    func focus(from origin: pid_t) async -> Bool {
+        let pid = app.processIdentifier
+        guard !app.isTerminated, !Task.isCancelled else { return false }
+        let root = Access.application(pid)
+        let window = matchingWindow(in: root, sameApp: origin == pid)
+        guard origin != pid || window != nil else { return false }
+
+        return await PeekActivation.run(
+            origin: origin, destination: pid,
+            front: { app.isTerminated ? nil : NSWorkspace.shared.frontmostApplication?.processIdentifier },
+            focused: {
+                guard let window else { return true }
+                guard let focused = Access.related(root, kAXFocusedWindowAttribute) else { return false }
+                return CFEqual(focused, window)
+            },
+            request: { retry in
+                if retry {
+                    // A background sender can get a successful AppKit reply
+                    // while the browser stays behind the original app.
+                    AXUIElementSetAttributeValue(root, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+                } else if origin != pid {
+                    app.activate(options: [])
+                }
+                if let window {
+                    AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+                    AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+                }
+            })
+    }
+}
+
+/// AppKit and AX report whether they accepted a request. Check the actual
+/// foreground app and window after the event loop has processed it.
+@MainActor
+enum PeekActivation {
+    static func run(
+        origin: pid_t, destination: pid_t, front: () -> pid_t?, focused: () -> Bool,
+        request: (_ retry: Bool) -> Void
+    ) async -> Bool {
+        guard !Task.isCancelled, front() == origin else { return false }
+        for retry in [false, true] {
+            request(retry)
+            do { try await Task.sleep(for: .milliseconds(retry ? 160 : 90)) } catch { return false }
+            guard !Task.isCancelled, let current = front(), current == origin || current == destination else {
+                return false
+            }
+            if current == destination, focused() { return true }
+        }
+        return false
     }
 }
