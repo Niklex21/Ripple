@@ -41,6 +41,7 @@ final class LiveReadout {
     var levels: [Adjustment: Double] = [:]
     var currentProfile: Profile?
     var steps = 0
+    var dialRotation = 0.0
 
     func displayedLevel(for action: Adjustment) -> Double? {
         guard [.brightness, .volume, .keyboard].contains(action) else { return nil }
@@ -67,13 +68,13 @@ final class LiveReadout {
     }
     /// Local practice deliberately has no route to screen capture, pasteboard,
     /// drawing panels or system events.
-    func practiceTool(_ tool: Feature, _ touches: [Contact], began: Bool) {
+    func practiceTool(_ tool: Feature, _ touches: [Contact], began: Bool, saveToStill: Bool = false) {
         guard !simulated else { return }
         switch tool {
         case .capture:
             let result = practiceFrame.update(touches)
             if let result {
-                title = result.title
+                title = result.resolved(saveToStill: saveToStill).title
                 detail = "Preview only"
                 frame = nil
                 feature = nil
@@ -81,7 +82,7 @@ final class LiveReadout {
             } else {
                 frame = practiceFrame.rect
                 feature = .capture
-                title = practiceFrame.choice?.title ?? "Frame capture"
+                title = practiceFrame.choice?.resolved(saveToStill: saveToStill).title ?? "Frame capture"
                 detail = practiceFrame.ready ? "Swipe to choose an action" : "Place two fingertips"
             }
         case .ink:
@@ -102,7 +103,8 @@ final class LiveReadout {
         switch fingerprint {
         case .begin(let action):
             feature = action
-            adjustment = nil
+            adjustment = action == .dial ? profile.dial : nil
+            if action == .dial { heldLevel = levels[profile.dial] ?? 0.5 }
             steps = 0
             title = action == .middle ? "Ready to drag" : action.title
             detail = action == .middle ? "Slide three fingers" : "Gesture recognized"
@@ -356,12 +358,14 @@ final class Model {
                 if f == .capture {
                     let choice = frame.update(touches)
                     reader.frame = frame.rect
-                    reader.title = (choice ?? frame.choice)?.title ?? "Frame capture"
+                    reader.title =
+                        (choice ?? frame.choice)?.resolved(saveToStill: cfg.frameToStill).title ?? "Frame capture"
                 } else if f == .ink {
                     if let first = touches.first { reader.trail.append(first) }
                 } else {
                     let events = engine.update(touches, at: Double(step) / 40, context: ctx)
                     reader.edge = engine.activeEdge
+                    reader.dialRotation = engine.dialRotation
                     for event in events { reader.show(event, profile: p) }
                 }
                 try? await Task.sleep(for: .milliseconds(25))

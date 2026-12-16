@@ -2,14 +2,15 @@ import SwiftUI
 import RippleCore
 
 struct WheelSlice: Shape {
-    var index: Int
+    var index: Int?
     var gap: Double = 0.014
     func path(in rect: CGRect) -> Path {
         let r = min(rect.width, rect.height) / 2
-        let a = Double(index) * Double.pi / 4 - Double.pi / 2
+        let a = index.map(WheelMath.angle) ?? WheelMath.cancelAngle
+        let half = index == nil ? WheelMath.step : WheelMath.step / 2
         let p = CGPoint(x: rect.midX, y: rect.midY)
-        let from = Angle.radians(a - Double.pi / 8 + gap)
-        let to = Angle.radians(a + Double.pi / 8 - gap)
+        let from = Angle.radians(a - half + gap)
+        let to = Angle.radians(a + half - gap)
         var path = Path()
         path.addArc(center: p, radius: r, startAngle: from, endAngle: to, clockwise: false)
         path.addArc(center: p, radius: r * 0.38, startAngle: to, endAngle: from, clockwise: true)
@@ -21,12 +22,13 @@ struct WheelSlice: Shape {
 /// A single circular hit surface avoids overlapping rectangular SwiftUI hover
 /// regions. The visual wheel and the gesture recognizer share their angle math.
 enum WheelTarget: Equatable {
-    case center, sector(Int), outside
+    case center, cancel, sector(Int), outside
     static func at(_ point: CGPoint, diameter: CGFloat) -> Self {
         guard diameter > 0, diameter.isFinite, point.x.isFinite, point.y.isFinite else { return .outside }
         let vector = Point(point.x / diameter - 0.5, point.y / diameter - 0.5)
         guard vector.magnitude <= 0.5 else { return .outside }
-        guard let i = WheelMath.sector(vector, deadZone: 0.18, current: nil) else { return .center }
+        guard vector.magnitude >= 0.18 else { return .center }
+        guard let i = WheelMath.sector(vector, deadZone: 0.18, current: nil) else { return .cancel }
         return .sector(i)
     }
 }
@@ -51,11 +53,22 @@ struct WheelView: View {
                 .overlay(Circle().stroke(Color.white.opacity(0.38), lineWidth: 1.2))
                 .shadow(
                     color: Color.black.opacity(overlay ? 0.22 : 0.11), radius: diameter * 0.047, y: diameter * 0.018)
+            let cancel = WheelSlice(index: nil)
+            let cancelRadius = diameter * 0.35
+            ZStack {
+                cancel.fill(Color.panel.opacity(0.95))
+                cancel.fill(Color.detail.opacity(overlay && current == nil ? 0.23 : 0.10))
+                VStack(spacing: 3) {
+                    Image(systemName: "xmark").font(.system(size: compact ? 13 : 18, weight: .semibold))
+                    if !compact { Text("Cancel").font(.system(size: 12, weight: .medium)) }
+                }.foregroundStyle(Color.ink)
+                    .offset(x: cos(WheelMath.cancelAngle) * cancelRadius, y: sin(WheelMath.cancelAngle) * cancelRadius)
+            }.padding(diameter * 0.027).accessibilityElement(children: .ignore).accessibilityLabel("Cancel")
             ForEach(0..<8, id: \.self) { i in
                 let cmd = profile.commands[i]
                 let chosen = current == i
                 let slice = WheelSlice(index: i)
-                let angle = Double(i) * Double.pi / 4 - Double.pi / 2
+                let angle = WheelMath.angle(i)
                 let radius = diameter * (compact ? 0.342 : 0.355)
                 let dx = CGFloat(cos(angle)) * radius, dy = CGFloat(sin(angle)) * radius
                 ZStack {
@@ -75,7 +88,7 @@ struct WheelView: View {
                         if !compact {
                             Text(cmd.title)
                                 .font(.system(size: 12, weight: .medium))
-                                .lineLimit(1).minimumScaleFactor(0.76).frame(width: diameter * 0.226)
+                                .lineLimit(1).minimumScaleFactor(0.76).frame(width: diameter * 0.185)
                         }
                     }
                     .foregroundStyle(chosen ? Color.white : (cmd.action == .disabled ? .detail : .ink))
@@ -133,6 +146,7 @@ struct WheelView: View {
                 switch WheelTarget.at(point, diameter: diameter) {
                 case .sector(let i): onSlot?(i)
                 case .center: onCenter?()
+                case .cancel: if overlay { onCenter?() }
                 case .outside: break
                 }
             }

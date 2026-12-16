@@ -203,8 +203,8 @@ struct PointerTests {
     @Test func taggedMovementCanPassAndHeldClickCannotDrift() throws {
         let cursor = Cursor()
         let event = try #require(CGEvent(source: nil))
-        cursor.feed([Contact(1, 0.93, 0.91)], 0)
-        cursor.feed([Contact(1, 0.93, 0.91)], 0.5)
+        cursor.feed([Contact(1, 0.93, 0.91), Contact(2, 0.8, 0.91)], 0)
+        cursor.feed([Contact(1, 0.93, 0.91), Contact(2, 0.8, 0.91)], 0.5)
         #expect(cursor.gate.active == .peek)
         #expect(cursor.anchor.holding)
         let tagged = try #require(CGEvent(source: nil))

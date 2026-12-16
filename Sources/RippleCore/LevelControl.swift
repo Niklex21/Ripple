@@ -51,13 +51,26 @@ public struct PadRect: Equatable, Sendable {
 }
 
 public enum FrameChoice: String, CaseIterable, Identifiable, Sendable {
-    case copy, text, pin, draft
+    case copy, text, pin, draft, still
+    public func resolved(saveToStill: Bool) -> Self {
+        self == .pin && saveToStill ? .still : self
+    }
+    public static func options(saveToStill: Bool, installed: Bool) -> [Self] {
+        var items: [Self] = [.copy, .text, saveToStill ? .still : .pin, .draft]
+        if saveToStill { items.append(.pin) } else if installed { items.append(.still) }
+        return items
+    }
+    public func shortcut(saveToStill: Bool) -> String {
+        if self == .still { return saveToStill ? "→" : "⌘S" }
+        return self == .pin && saveToStill ? "P" : arrow
+    }
     public var id: Self { self }
     public var title: String {
         switch self {
         case .copy: "Copy";
         case .text: "Read text";
         case .pin: "Pin";
+        case .still: "Save to Still"
         case .draft: "Draft"
         }
     }
@@ -66,6 +79,7 @@ public enum FrameChoice: String, CaseIterable, Identifiable, Sendable {
         case .copy: "←";
         case .text: "↑";
         case .pin: "→";
+        case .still: "→"
         case .draft: "↓"
         }
     }
@@ -74,6 +88,7 @@ public enum FrameChoice: String, CaseIterable, Identifiable, Sendable {
         case .copy: "doc.on.doc";
         case .text: "text.viewfinder";
         case .pin: "pin";
+        case .still: "square.stack.3d.up"
         case .draft: "square.and.pencil"
         }
     }

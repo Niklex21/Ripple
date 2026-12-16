@@ -40,7 +40,7 @@ final class GestureTests: XCTestCase {
     }
     func testEightDirectionsAndCenter() {
         for i in 0..<8 {
-            let angle = Double(i) * Double.pi / 4 - Double.pi / 2
+            let angle = WheelMath.angle(i)
             var s = Session()
             s.feed(wheelPair(0.5, 0.98))
             XCTAssertEqual(s.feed(wheelPair(0.5, 0.825)), [.begin(.wheel)])
@@ -82,7 +82,7 @@ final class GestureTests: XCTestCase {
                                 s.feed(sample(Point(x + 0.009 * f, y - 0.155 * f), n), delta)
                             }
                             guard let origin = s.engine.origin else { XCTFail("No center"); return }
-                            let theta = Double(i) * Double.pi / 4 - Double.pi / 2
+                            let theta = WheelMath.angle(i)
                             let span = Point(0.076 * cos(theta), 0.121 * sin(theta))
                             for n in 1...length {
                                 s.feed(sample(origin + span * (Double(n) / Double(length)), n), delta)
@@ -105,7 +105,7 @@ final class GestureTests: XCTestCase {
     }
 
     func testAngleHysteresis() {
-        let boundary = Double.pi / 8
+        let boundary = WheelMath.angle(2) + WheelMath.step / 2
         let v = Point(cos(boundary + 0.01), sin(boundary + 0.01))
         XCTAssertEqual(WheelMath.sector(v, deadZone: 0.06, current: 2), 2)
         XCTAssertEqual(WheelMath.sector(v, deadZone: 0.06, current: nil), 3)
@@ -226,8 +226,39 @@ final class GestureTests: XCTestCase {
         }
     }
 
-    func testWheelCancelledWhenAReleasedFingerReturnsOrTheOtherStaysDown() {
-        for choice in 0...3 {
+    func testWheelSoloSteeringRoundTripWithEitherFinger() {
+        for which in 0...1 {
+            for target in 0..<8 {
+                var s = Session()
+                s.feed(wheelPair(0.5, 0.97))
+                let pair = wheelPair(0.5, 0.72)
+                s.feed(pair)
+                let anchor = pair[which]
+                s.feed([anchor])
+                s.feed([anchor], 0.35)
+                XCTAssertNil(s.engine.highlighted)
+                for i in (0...target).reversed() + Array(0...target) {
+                    let angle = WheelMath.angle(i)
+                    s.feed([pad(anchor.point.x + cos(angle) * 0.06, anchor.point.y + sin(angle) * 0.096, anchor.id)])
+                    XCTAssertEqual(s.engine.highlighted, i)
+                }
+                XCTAssertEqual(s.feed([]), [.choose(target), .end(.wheel, cancelled: false)])
+            }
+        }
+    }
+    func testDownwardFanAndStaleHandoffCannotCommit() {
+        for degrees in [137.0, 151, 180, 196, 206] {
+            var s = Session()
+            s.feed(wheelPair(0.5, 0.98))
+            let pair = wheelPair(0.5, 0.65)
+            s.feed(pair)
+            s.feed([pair[0]])
+            let angle = degrees * .pi / 180
+            s.feed([pad(pair[0].point.x + sin(angle) * 0.06, 0.65 - cos(angle) * 0.096)])
+            XCTAssertNil(s.engine.highlighted)
+            XCTAssertEqual(s.feed([]), [.end(.wheel, cancelled: false)])
+        }
+        for choice in 0...2 {
             var s = Session()
             s.feed(wheelPair(0.5, 0.97))
             let pair = wheelPair(0.5, 0.57)
@@ -235,8 +266,7 @@ final class GestureTests: XCTestCase {
             s.feed([pair[0]])
             switch choice {
             case 0: s.feed(pair)
-            case 1: s.feed([pad(0.75, 0.55)])
-            case 2: s.feed([pair[0]], 0.35)
+            case 1: s.feed([pad(0.75, 0.55, 9)])
             default: s.feed([], 0.35)
             }
             s.feed([])
@@ -260,21 +290,71 @@ final class GestureTests: XCTestCase {
         XCTAssertEqual(tap.feed([]), [.middle])
     }
 
+    func testCornersIgnoreSingleFingersAndSplitPairs() {
+        for left in [true, false] {
+            for touches in [
+                [pad(0.08, 0.93)], [pad(0.93, 0.92)], [pad(0.12, 0.92), pad(0.88, 0.92, 2)],
+                [pad(0.09, 0.91), pad(0.2, 0.6, 2)], [pad(0.91, 0.94), pad(0.6, 0.91, 2)],
+            ] {
+                var s = Session()
+                s.context.preferences.bottomAnchorLeft = left
+                s.feed(touches)
+                s.feed(touches, 0.5)
+                s.feed([])
+                XCTAssertTrue(s.events.isEmpty)
+            }
+        }
+    }
+
+    func testBothCornerContactsMustHoldAndStay() {
+        for left in [true, false] {
+            for x in [0.15, 0.85] {
+                var s = Session()
+                s.context.preferences.bottomAnchorLeft = left
+                let expected: Feature = (x < 0.5) == left ? .thumb : .peek
+                let a = pad(x - 0.06, 0.92), b = pad(x + 0.06, 0.93, 2)
+                s.feed([a])
+                s.feed([a, b], 0.10)
+                XCTAssertEqual(s.feed([b, a], 0.25), [])
+                XCTAssertEqual(s.feed([a, b], 0.09), [.begin(expected)])
+                XCTAssertEqual(s.feed([b]), [.end(expected, cancelled: true)])
+                XCTAssertEqual(s.feed([b, a], 0.4), [])
+                XCTAssertEqual(s.feed([]), [])
+                XCTAssertEqual(s.engine.clickPeek(), [])
+            }
+        }
+    }
+
+    func testCornerMovementAndReplacedAnchorNeverSendCommands() {
+        var s = Session()
+        let a = pad(0.08, 0.93), b = pad(0.22, 0.91, 2), finger = pad(0.6, 0.4, 3)
+        s.feed([a, b])
+        s.feed([a, pad(0.22, 0.83, 2)])
+        XCTAssertEqual(s.feed([a, b], 0.4), [])
+        s.feed([])
+        s.feed([a, b])
+        XCTAssertEqual(s.feed([a, b], 0.4), [.begin(.thumb)])
+        XCTAssertEqual(s.feed([finger, b, a]), [.thumbPress(1)])
+        XCTAssertEqual(s.feed([a, finger]), [.end(.thumb, cancelled: true)])
+        XCTAssertEqual(s.feed([]), [])
+    }
+
     func testThumbTipsAndReorderedContacts() {
         var s = Session()
         let a = pad(0.13, 0.92)
-        s.feed([a])
-        XCTAssertEqual(s.feed([a], 0.39), [.begin(.thumb)])
-        s.feed([pad(0.80, 0.47, 2), a])
-        XCTAssertEqual(s.feed([a]), [.thumb(1)])
-        s.feed([a, pad(0.27, 0.6, 3)])
-        XCTAssertEqual(s.feed([a]), [.thumb(0)])
-        s.feed([a, pad(0.42, 0.64, 4)])
-        XCTAssertEqual(s.feed([pad(0.42, 0.22, 4), a]), [.thumb(2)])
-        XCTAssertEqual(s.feed([a]), [])
-        s.feed([a, pad(0.42, 0.3, 5)])
-        XCTAssertEqual(s.feed([a, pad(0.42, 0.72, 5)]), [.thumb(3)])
-        s.feed([a]); s.feed([a, pad(0.41, 0.51, 6)])
+        let b = Contact(10, 0.25, 0.92)
+        s.feed([a, b])
+        XCTAssertEqual(s.feed([a, b], 0.39), [.begin(.thumb)])
+        s.feed([pad(0.80, 0.47, 2), b, a])
+        XCTAssertEqual(s.feed([a, b]), [.thumb(1)])
+        s.feed([a, b, pad(0.27, 0.6, 3)])
+        XCTAssertEqual(s.feed([a, b]), [.thumb(0)])
+        s.feed([a, b, pad(0.42, 0.64, 4)])
+        XCTAssertEqual(s.feed([pad(0.42, 0.22, 4), b, a]), [.thumb(2)])
+        XCTAssertEqual(s.feed([a, b]), [])
+        s.feed([a, b, pad(0.42, 0.3, 5)])
+        XCTAssertEqual(s.feed([a, b, pad(0.42, 0.72, 5)]), [.thumb(3)])
+        s.feed([a, b]); s.feed([a, b, pad(0.41, 0.51, 6)])
         XCTAssertEqual(s.feed([]), [.thumb(0), .end(.thumb, cancelled: false)])
     }
 
@@ -282,30 +362,33 @@ final class GestureTests: XCTestCase {
         var s = Session()
         s.context.profile = Profile(.browser)
         let a = pad(0.13, 0.91)
-        s.feed([a]); s.feed([a], 0.4)
-        s.feed([a, pad(0.2, 0.3, 2)])
-        XCTAssertEqual(s.feed([a, pad(0.56, 0.3, 2)]), Array(repeating: .thumb(1), count: 4))
-        XCTAssertEqual(s.feed([a, pad(0.30, 0.3, 2)]), [.thumb(0), .thumb(0)])
-        s.feed([a]); s.feed([])
+        let b = Contact(10, 0.25, 0.92)
+        s.feed([a, b]); s.feed([a, b], 0.4)
+        s.feed([a, b, pad(0.2, 0.3, 2)])
+        XCTAssertEqual(s.feed([a, b, pad(0.56, 0.3, 2)]), Array(repeating: .thumb(1), count: 4))
+        XCTAssertEqual(s.feed([a, b, pad(0.30, 0.3, 2)]), [.thumb(0), .thumb(0)])
+        s.feed([a, b]); s.feed([])
     }
 
     func testVerticalThumbReturnNeverChangesTabs() {
         var s = Session()
         let a = pad(0.13, 0.91)
-        s.feed([a]); s.feed([a], 0.4)
-        s.feed([a, pad(0.52, 0.31, 2)])
-        XCTAssertEqual(s.feed([a, pad(0.52, 0.61, 2)]), [.thumb(3)])
-        XCTAssertEqual(s.feed([a, pad(0.52, 0.31, 2)]), [])
-        XCTAssertEqual(s.feed([a]), [])
+        let b = Contact(10, 0.25, 0.92)
+        s.feed([a, b]); s.feed([a, b], 0.4)
+        s.feed([a, b, pad(0.52, 0.31, 2)])
+        XCTAssertEqual(s.feed([a, b, pad(0.52, 0.61, 2)]), [.thumb(3)])
+        XCTAssertEqual(s.feed([a, b, pad(0.52, 0.31, 2)]), [])
+        XCTAssertEqual(s.feed([a, b]), [])
     }
 
     func testThumbSingleTapAndCloseGuard() {
         var s = Session()
         s.context.preferences.thumbClosing = false
         let a = pad(0.13, 0.9)
-        s.feed([a]); s.feed([a], 0.4); s.feed([a, pad(0.42, 0.3, 5)])
-        XCTAssertEqual(s.feed([a, pad(0.42, 0.72, 5)]), [])
-        XCTAssertEqual(s.feed([a]), [])
+        let b = Contact(10, 0.25, 0.92)
+        s.feed([a, b]); s.feed([a, b], 0.4); s.feed([a, b, pad(0.42, 0.3, 5)])
+        XCTAssertEqual(s.feed([a, b, pad(0.42, 0.72, 5)]), [])
+        XCTAssertEqual(s.feed([a, b]), [])
         XCTAssertEqual(s.feed([pad(0.5, 0.3, 5)]), [.end(.thumb, cancelled: true)])
     }
 
@@ -335,7 +418,8 @@ final class GestureTests: XCTestCase {
     func testPeekCornerSwapAndClickOnce() {
         var s = Session(); s.context.preferences.bottomAnchorLeft = false
         let a = pad(0.11, 0.95)
-        s.feed([a]); XCTAssertEqual(s.feed([a], 0.36), [.begin(.peek)])
+        let b = pad(0.24, 0.9, 2)
+        s.feed([a, b]); XCTAssertEqual(s.feed([a, b], 0.36), [.begin(.peek)])
         XCTAssertEqual(s.engine.clickPeek(), [.switchWindow]); XCTAssertEqual(s.engine.clickPeek(), [])
         XCTAssertEqual(s.feed([]), [.end(.peek, cancelled: false)])
         XCTAssertEqual(s.engine.clickPeek(), [])
@@ -432,6 +516,7 @@ final class GestureTests: XCTestCase {
         s.context.dialModifier = true
         s.feed(turn(3.10))
         XCTAssertEqual(s.feed(turn(-2.8)), [.begin(.dial), .adjust(.volume, 1)])
+        XCTAssertEqual(s.engine.dialRotation, 2 * .pi - 5.9, accuracy: 1e-6)
         s.context.dialModifier = false
         XCTAssertEqual(s.feed(turn(-2.75)), [.end(.dial, cancelled: true)])
     }

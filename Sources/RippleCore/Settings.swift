@@ -36,11 +36,12 @@ public enum Feature: String, CaseIterable, Codable, Identifiable, Sendable {
     public var hint: String {
         switch self {
         case .wheel:
-            "Pull up with two fingers from the bottom center. Steer together and lift to choose. Return to center to cancel."
+            "Pull up with two fingers from the bottom center. Steer with one or both. Lift to choose, or slide down to cancel."
         case .thumb:
-            "Rest your thumb in the lower left. Tap either half with a second finger, slide across, or swipe up or down."
+            "Hold two fingers in the lower left. Use a third finger to tap either half, slide across, or swipe up or down."
         case .edges: "Start at an edge and slide along it. Drift inward as you move for finer adjustments."
-        case .peek: "Hold the lower right corner to preview your previous window. Lift to return or click to switch."
+        case .peek:
+            "Hold two fingers in the lower right to preview the window behind this one. Lift to return or click to switch."
         case .windows:
             "Point at a title bar. Swipe two fingers sideways to tile, pinch to minimize or spread to fill the screen."
         case .dial: "Hold the modifier and turn two fingers like a knob. Spread them farther apart for finer control."
@@ -149,7 +150,7 @@ public struct Shortcut: Codable, Equatable, Sendable {
 }
 
 public enum Action: String, CaseIterable, Codable, Identifiable, Sendable {
-    case frame, ink, switchApp, showSettings, left, right, fill, minimize, restore
+    case frame, stillShelf, ink, switchApp, showSettings, left, right, fill, minimize, restore
     case newTab, previousTab, nextTab, closeTab, reopen, reload, address, back, forward, bookmarks, downloads, history
     case find, copy, cut, paste, selectAll, undo, redo, duplicate, save, newFolder, quickLook, rename, info
     case palette, run, debug, format, terminal
@@ -161,6 +162,7 @@ public enum Action: String, CaseIterable, Codable, Identifiable, Sendable {
     public var title: String {
         switch self {
         case .frame: "Frame"
+        case .stillShelf: "Still shelf"
         case .ink: "Ink"
         case .switchApp: "Switch back"
         case .showSettings: "Ripple"
@@ -218,6 +220,7 @@ public enum Action: String, CaseIterable, Codable, Identifiable, Sendable {
     public var icon: String {
         switch self {
         case .frame: "viewfinder"
+        case .stillShelf: "square.stack.3d.up"
         case .ink: "pencil.tip"
         case .switchApp: "square.on.square"
         case .showSettings: "circle.dotted.circle"
@@ -282,7 +285,7 @@ public enum Action: String, CaseIterable, Codable, Identifiable, Sendable {
     }
 
     public static let groups: [(String, [Action])] = [
-        ("Ripple", [.frame, .ink, .switchApp, .showSettings]),
+        ("Ripple", [.frame, .stillShelf, .ink, .switchApp, .showSettings]),
         ("Windows", [.left, .right, .fill, .minimize, .restore]),
         (
             "Tabs & browser",
@@ -428,6 +431,11 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var backgroundSpotify: Bool {
         get { backgroundSpotifyOverride ?? false }
         set { backgroundSpotifyOverride = newValue ? true : nil }
+    }
+    private var frameToStillOverride: Bool?
+    public var frameToStill: Bool {
+        get { frameToStillOverride ?? false }
+        set { frameToStillOverride = newValue ? true : nil }
     }
     private var doubleTapMediaOverride: Bool?
     public var doubleTapMedia: Bool {

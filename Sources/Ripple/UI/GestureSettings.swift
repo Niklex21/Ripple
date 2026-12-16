@@ -205,12 +205,24 @@ struct GestureSettings: View {
             )
         case .capture:
             ScreenAccessRow(model: model)
+            let installed = StillBridge.application != nil
             Surface {
-                ForEach(FrameChoice.allCases) { option in
+                ForEach(FrameChoice.options(saveToStill: model.prefs.frameToStill, installed: installed)) { option in
                     if option != .copy { Hairline() }
                     SettingRow(option.title, info: explain(option), icon: option.icon, color: feature.color) {
-                        Text(option.arrow).font(.title2).foregroundStyle(Color.detail)
+                        Text(option.shortcut(saveToStill: model.prefs.frameToStill)).font(.title2).foregroundStyle(
+                            Color.detail)
                     }
+                }
+            }
+            if installed || model.prefs.frameToStill {
+                Surface {
+                    InlineToggle(
+                        title: "Swipe right to save to Still",
+                        info: installed
+                            ? "Save the crop in Still’s searchable history. Pin stays available as a button."
+                            : "Still is unavailable. Ripple will pin the crop instead.",
+                        value: model.setting(\.frameToStill))
                 }
             }
             note(
@@ -323,7 +335,7 @@ struct GestureSettings: View {
                 value: model.setting(\.appThumbs))
             Hairline()
             InlineToggle(
-                title: "Haptic feedback", info: "Feel a click when your second finger lands. Applies to all gestures.",
+                title: "Haptic feedback", info: "Feel a click when your third finger lands. Applies to all gestures.",
                 value: model.setting(\.haptics))
             Hairline()
             anchorSide
@@ -349,7 +361,7 @@ struct GestureSettings: View {
                 RangeRow("Angle per tick", model.setting(\.dialDegrees), 5...30, step: 1) { "\(Int($0))°" }
             }
             note(
-                "Value at pointer adjusts accessible sliders, steppers and numeric fields. Brush size sends [ and ]. Without a modifier, rotations can overlap with built-in gestures."
+                "The dial shows percentages for volume and lighting. Other controls show degrees around the dial and the change in the middle. Spread your fingers for finer steps."
             )
         }
     }
@@ -372,6 +384,7 @@ struct GestureSettings: View {
         case .copy: "Copy the image to your clipboard."
         case .text: "Recognize and copy text on this Mac."
         case .pin: "Float a reference image above other windows."
+        case .still: "Send only the crop to Still’s searchable history."
         case .draft: "Prepare an image and a note for Codex."
         }
     }

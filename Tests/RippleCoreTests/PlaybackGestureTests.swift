@@ -65,8 +65,8 @@ final class PlaybackGestureTests: XCTestCase {
             case 5:
                 p.context.profile.edges[.bottom] = .seek
                 let thumb = Contact(1, 0.08, 0.97)
-                p.frame([thumb])
-                XCTAssertEqual(p.frame([thumb], after: 0.35), [.begin(.thumb)])
+                p.frame([thumb, Contact(2, 0.21, 0.9)])
+                XCTAssertEqual(p.frame([thumb, Contact(2, 0.21, 0.9)], after: 0.35), [.begin(.thumb)])
                 XCTAssertEqual(p.frame([]), [.end(.thumb, cancelled: false)])
             case 6:
                 p.tap(0.5, 0.02)
@@ -75,8 +75,8 @@ final class PlaybackGestureTests: XCTestCase {
             default:
                 p.context.profile.edges[.bottom] = .seek
                 let peek = Contact(1, 0.95, 0.97)
-                p.frame([peek])
-                XCTAssertEqual(p.frame([peek], after: 0.35), [.begin(.peek)])
+                p.frame([peek, Contact(2, 0.8, 0.9)])
+                XCTAssertEqual(p.frame([peek, Contact(2, 0.8, 0.9)], after: 0.35), [.begin(.peek)])
                 XCTAssertEqual(p.frame([]), [.end(.peek, cancelled: false)])
             }
         }
@@ -149,29 +149,31 @@ final class PlaybackGestureTests: XCTestCase {
     func testFingerDownIsDistinctFromTapAndNeverRetriggersWhileHeld() {
         var p = Pad()
         let a = Contact(1, 0.12, 0.92)
-        p.frame([a])
-        XCTAssertEqual(p.frame([a], after: 0.34), [.begin(.thumb)])
+        let b = Contact(10, 0.25, 0.92)
+        p.frame([a, b])
+        XCTAssertEqual(p.frame([a, b], after: 0.34), [.begin(.thumb)])
         for i in 0..<5 {
             let finger = Contact(i + 2, i.isMultiple(of: 2) ? 0.29 : 0.61, 0.4)
-            XCTAssertEqual(p.frame([a, finger]), [.thumbPress(i % 2)])
-            for _ in 0..<3 { XCTAssertEqual(p.frame([finger, a]), []) }
-            XCTAssertEqual(p.frame([a]), [.thumb(i % 2)])
+            XCTAssertEqual(p.frame([a, b, finger]), [.thumbPress(i % 2)])
+            for _ in 0..<3 { XCTAssertEqual(p.frame([finger, b, a]), []) }
+            XCTAssertEqual(p.frame([a, b]), [.thumb(i % 2)])
         }
-        XCTAssertEqual(p.frame([a, Contact(9, 0.77, 0.45)]), [.thumbPress(1)])
-        XCTAssertEqual(p.frame([a], after: 0.4), [])
+        XCTAssertEqual(p.frame([a, b, Contact(9, 0.77, 0.45)]), [.thumbPress(1)])
+        XCTAssertEqual(p.frame([a, b], after: 0.4), [])
     }
 
     func testGlidingDoesNotRepeatOneShotActions() {
         var p = Pad()
         p.context.profile.thumb[1] = Command(.closeTab)
         let a = Contact(1, 0.12, 0.92)
-        p.frame([a])
-        p.frame([a], after: 0.35)
-        p.frame([a, Contact(2, 0.23, 0.43)])
-        XCTAssertEqual(p.frame([a, Contact(2, 0.65, 0.43)]), [.thumb(1)])
+        let b = Contact(10, 0.25, 0.92)
+        p.frame([a, b])
+        p.frame([a, b], after: 0.35)
+        p.frame([a, b, Contact(2, 0.23, 0.43)])
+        XCTAssertEqual(p.frame([a, b, Contact(2, 0.65, 0.43)]), [.thumb(1)])
         XCTAssertTrue(p.engine.thumbMoving)
-        XCTAssertEqual(p.frame([a, Contact(2, 0.88, 0.43)]), [])
-        XCTAssertEqual(p.frame([a]), [])
+        XCTAssertEqual(p.frame([a, b, Contact(2, 0.88, 0.43)]), [])
+        XCTAssertEqual(p.frame([a, b]), [])
         XCTAssertFalse(p.engine.thumbMoving)
     }
 

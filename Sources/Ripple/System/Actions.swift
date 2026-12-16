@@ -148,6 +148,7 @@ final class Actions {
     func cancelPlayback() { playback.finish(commit: false) }
 
     func releaseHeld(commitSeek: Bool = false) {
+        panels.closeDial()
         playback.finish(commit: commitSeek)
         let important = talk.active || hush.isActive || middle != nil
         middle?.finish()
@@ -174,6 +175,12 @@ final class Actions {
                 seconds: command.action == .rewind ? -10 : 10, app: app, allowBackground: model.prefs.backgroundSpotify)
             if !fromThumb { playback.finish(commit: true) }
         case .frame: showTool?(.capture)
+        case .stillShelf:
+            Task {
+                do { try await StillBridge.shelf() } catch {
+                    unavailable("Couldn’t open Still. Check your Applications folder.")
+                }
+            }
         case .ink: showTool?(.ink)
         case .showSettings: model.onShow?()
         case .switchApp: switchBack()
@@ -261,10 +268,17 @@ final class Actions {
         return result
     }
 
+    func beginDial(_ action: Adjustment) {
+        guard model.prefs.showFeedback else { return }
+        let level = levelDevice(action)?.read()
+        panels.showDial(DialReading(action: action, level: level))
+    }
+
     func adjust(_ action: Adjustment, ticks: Int, app: FrontApp) {
         guard ticks != 0, app == FrontApp.current, model.active, !app.own else { return }
         if action != lastAdjustment { currentDevice = nil; lastValue = nil }
         lastAdjustment = action
+        if panels.showingDial { panels.dial.reading.steps += ticks }
         switch action {
         case .brightness, .volume, .keyboard:
             if currentDevice == nil { currentDevice = levelDevice(action) }
@@ -280,9 +294,13 @@ final class Actions {
             if !model.live.simulated { model.live.setLevel(value, for: action) }
             let muted = action == .volume && SpeakerLevel.muteState() == true
             let label = muted ? "Muted  ·  Volume" : action.title
-            feedback(
-                muted ? "speaker.slash.fill" : action.icon, "\(label)  \(Int((value*100).rounded()))%",
-                level: value, color: .iris)
+            if panels.showingDial {
+                panels.dial.reading.level = value
+            } else {
+                feedback(
+                    muted ? "speaker.slash.fill" : action.icon, "\(label)  \(Int((value*100).rounded()))%",
+                    level: value, color: .iris)
+            }
             if Int(old * 10) != Int(value * 10) || (old != value && value == 0) {
                 feedbackTick(strong: value == 1 || value == 0)
             }
@@ -307,6 +325,6 @@ final class Actions {
             for _ in 0..<min(abs(ticks), 8) { InputSender.tap(cmd.0, flags: cmd.1, pid: app.pid) }
         }
         feedbackTick()
-        feedback(action.icon, action.title + (ticks > 0 ? "  +" : "  −"))
+        if !panels.showingDial { feedback(action.icon, action.title + (ticks > 0 ? "  +" : "  −")) }
     }
 }

@@ -449,7 +449,7 @@ final class Coordinator: NSObject {
                     "Allow Screen Recording for Frame capture, then try again. Ripple only reads the display when you invoke capture or Peek."
                 return
             }
-            capture.begin()
+            capture.begin(saveToStill: model.prefs.frameToStill)
         } else if f == .ink {
             ink.show(model.prefs)
         }
@@ -588,7 +588,7 @@ final class Coordinator: NSObject {
             } else if tool == .capture && (points.count == 2 || model.live.practiceFrame.ready) {
                 gate.pointer.hold()
             }
-            model.live.practiceTool(tool, points, began: wasEmpty)
+            model.live.practiceTool(tool, points, began: wasEmpty, saveToStill: model.prefs.frameToStill)
             if points.isEmpty { sessionApp = nil }
             return
         }
@@ -634,7 +634,11 @@ final class Coordinator: NSObject {
         let events = engine.update(points, at: time, context: context)
         gate.update(engine, practice: practice)
         if !events.isEmpty { dispatch(events) }
-        if !practice, engine.active == .thumb, points.count == 1, panels.feedback.pressed != nil {
+        if engine.active == .dial {
+            if panels.showingDial { panels.dial.reading.rotation = engine.dialRotation }
+            if appVisible && !model.live.simulated { model.live.dialRotation = engine.dialRotation }
+        }
+        if !practice, engine.active == .thumb, points.count == 2, panels.feedback.pressed != nil {
             panels.feedback.pressed = nil
         }
     }
@@ -673,6 +677,7 @@ final class Coordinator: NSObject {
                     if appVisible && !model.live.simulated { model.live.currentProfile = sessionWheel }
                     panels.wheel(sessionWheel, click: false) { _ in }
                 case .thumb: presentThumb(app)
+                case .dial: actions.beginDial(context.profile.dial)
                 case .middle: actions.prepareMiddle(app)
                 case .talk: actions.beginTalk(app)
                 case .hush: actions.beginHush()

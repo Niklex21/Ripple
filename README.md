@@ -1,6 +1,6 @@
 # Ripple
 
-Ripple turns a Mac trackpad into a set of controls you can feel. Pull up a radial menu, slide along the edges to adjust playback or brightness, and use a resting thumb to put four app-specific commands under your other hand. The app lives in the menu bar and includes a live practice surface.
+Ripple turns a Mac trackpad into a set of controls you can feel. Pull up a radial menu, slide along the edges to adjust playback or brightness, and hold two fingers in a corner to put four app-specific commands under your other hand. The app lives in the menu bar and includes a live practice surface.
 
 Built in Swift and SwiftUI for macOS 15 and later. Ripple has no third-party package dependencies.
 
@@ -46,7 +46,7 @@ Each release includes a small source archive. Ripple verifies the Ed25519 signat
 ## First minute
 
 1. Open **Ripple** from your Applications folder or choose **Open Ripple…** from the dotted circle in the menu bar. A fresh setup starts in **Practice mode**. Rest a finger on the trackpad and check that a dot follows it. The strength meter estimates contact size.
-2. Put **two fingers** side by side at the bottom center. Pull them straight up together until the tick, then steer toward an icon. Lift both to choose. Return to the center before lifting to cancel. A single finger moving up from the bottom center moves the pointer normally.
+2. Put **two fingers** side by side at the bottom center. Pull them straight up together until the tick. Lift one and move the remaining finger toward an icon, or keep both down and steer together. Lift to choose. Slide down into the wide Cancel wedge or return to the center to cancel. A single finger moving up from the bottom center moves the pointer normally.
 3. Click a wedge in **Radial menu**. Use the arrow beside any direction to assign a command or swap two positions. **Try menu** opens a harmless preview. **Play demo** shows the finger movement.
 4. Choose **Enable** when you want gestures in other apps. Allow Ripple under **System Settings → Privacy & Security → Accessibility** if prompted. Switch to another app to use the controls. Gestures inside Ripple remain practice gestures. The explicit **Draw** and **Capture** buttons open the actual tools.
 5. Close the window to leave Ripple in the menu bar. Click the dotted circle to reopen it, pause gestures or quit. **Esc** cancels a gesture or closes an overlay. Use **Pause** to stop global gestures and keyboard shortcuts.
@@ -109,7 +109,7 @@ Ripple targets a focused YouTube video or the foreground Spotify app with existi
 
 ![Finder thumb commands with Enclosing folder highlighted](Previews/Thumb.png)
 
-Rest a thumb near the lower-left corner until the controls appear. Touch the left or right half with another finger. A supported haptic trackpad clicks when the finger lands. Lift to tap, glide horizontally to repeat navigation, or swipe vertically. Keep holding the thumb to issue another command.
+Hold two fingers together in the lower-left corner until the controls appear. Tap the left or right half with a third finger. A supported haptic trackpad clicks when the finger lands. Lift to tap, glide horizontally to repeat navigation, or swipe vertically. Keep both corner fingers down to issue another command. Lift either to exit.
 
 | Active app | Tap left | Tap right | Swipe up | Swipe down |
 | --- | --- | --- | --- | --- |
@@ -127,12 +127,12 @@ The default hold is 320 ms. Left and right are from your perspective, with the t
 
 | Control | How to use it |
 | --- | --- |
-| **Radial menu** | Pull two fingers straight up about one sixth of the trackpad height from bottom center. Steer with both and lift. A third finger cancels. |
-| **Thumb controls** | Hold a thumb in the lower corner and use the four [app commands](#thumb-controls) above. |
+| **Radial menu** | Pull two fingers straight up about one sixth of the trackpad height from bottom center. Steer with one or both fingers. Lift to choose. The wide lower wedge, center and third finger cancel. |
+| **Thumb controls** | Hold two fingers in the lower left. Use a third finger for the four [app commands](#thumb-controls) above. |
 | **Edge sliders** | The left edge controls display brightness from 0 to 100%. Slide up to brighten again from zero. The right controls volume, the top scrubs playback and the bottom controls keyboard lighting. Reassign any edge in settings. **Double-tap the middle of the volume edge** to mute the output, then repeat to unmute at the same level. The toggle follows the volume assignment. |
-| **Peek** | Hold the lower right corner for a snapshot of the window behind the current one. Lift to return or physically click to switch. Small windows stay at native resolution. Large windows scale down to fit above the caption. You can reverse the thumb and Peek corners. |
+| **Peek** | Hold two fingers in the lower right corner for a snapshot of the window behind the current one. Lift either finger to return or physically click to switch. Peek shows each captured pixel at native size when the display has room. Only windows larger than the display scale down. The caption appears when space permits. You can reverse the thumb and Peek corners. |
 | **Window throw** | Point at a blank area of a resizable front window’s title bar. Swipe two fingers sideways to tile, flick farther and faster toward another display to send it there, pinch to minimize or spread to fill. Pause on a tile to pair with a recent app, then slide to adjust the split. Lift to apply. Add **Restore** to the wheel to return a resized window to its saved frame. |
-| **Precision dial** | Hold Option and rotate two fingers. Widen the span for smaller steps. Default is volume. You can choose zoom, brush size, tabs, media, scrolling or supported numeric controls under the pointer. |
+| **Precision dial** | Hold Option and rotate two fingers. The [numbered dial](Previews/Dial.png) shows a percentage for volume and lighting. Other controls show rotation in degrees and the requested change in the center. Widen the span for smaller steps. Default is volume. You can choose zoom, brush size, tabs, media, scrolling or supported numeric controls under the pointer. |
 | **Frame capture** | Open **Frame** from the wheel or menu bar. Place two fingers at opposite corners, then lift both. Swipe with one finger or press an arrow key. Left copies the image, up recognizes and copies text, right pins a reference, and down creates an unsent Codex draft. You can also drag a rectangle and click an action. |
 | **Push to talk** | Start muted. Enable temporary unmute in your meeting app, keep its meeting window in front, and hold two fingers near the top center. Lift to release. Zoom and Teams are enabled, Google Meet is opt-in. A one-finger hold is available. Always verify the call app’s microphone indicator. |
 | **Instant hush** | Hold two fingers at upper left to reduce the output to 15% of its current level. Lift either finger to restore it. A manual volume change during the hold takes priority. |
@@ -140,6 +140,14 @@ The default hold is 320 ms. Left and right are from your perspective, with the t
 | **Presentation ink** | Choose **Ink** and click-drag over the display. Pressure changes the stroke width on Force Touch hardware. Use the palette for color, width, undo, clear and toolbar position. Marks fade after four seconds by default. Set fade to zero to keep them. ⌘Z undoes, Delete clears and Esc finishes. Share the entire display to include the overlay in a presentation. |
 
 With global shortcuts enabled, hold **Control + Option + Command** and press **Space** for the wheel, **F** for Frame, **D** for drawing or **P** to pause. Resume from the menu bar. Global shortcuts stop listening while paused.
+
+## Frame and Still
+
+With Still installed in Applications, [select an area in Frame](Previews/Frame.png) and choose **Save to Still** or press **⌘S**. Ripple sends only the cropped PNG to Still’s normal searchable history. Your clipboard stays untouched. Still controls whether its shelf appears automatically. Use Still’s own private capture mode for anything you want to keep out of history.
+
+Right swipe and → still pin the image by default. Turn on **Frame capture → Swipe right to save to Still** to change both. Pin remains available as a button and with **P**. To open the shelf from the wheel, assign **Still shelf** to a radial menu slot. Opening the shelf or using Peek never saves a screenshot.
+
+Ripple removes its temporary transfer file after a minute and checks for expired transfers on launch. If it cannot reach Still, Ripple pins the crop for recovery. A successful handoff means macOS delivered the request. Still reports any subsequent library errors.
 
 ## Privacy and compatibility
 
@@ -175,7 +183,7 @@ Forks should change the repository URL in `UpdateRelease.swift`, update the test
 
 ### What the tests cover
 
-The suite checks gesture recognition, app mappings, saved-setting migration, playback reversal and cancellation, Spotify position units, double-tap timing, pointer anchoring, zero brightness, temporary volume restoration, window positioning, saved draft contents and drawing. The visual checks exercise the practice input route and render 29 views in each appearance.
+The suite checks gesture recognition, app mappings, saved-setting migration, playback reversal and cancellation, Spotify position units, double-tap timing, pointer anchoring, zero brightness, temporary volume restoration, window positioning, saved draft contents and drawing. The visual checks exercise the practice input route and render 31 views in each appearance.
 
 Run `./Scripts/verify-restart.sh` on a signing Mac to exercise a self-update in a disposable, windowless test app. It checks that the second process actually starts. It leaves the real app and login service alone.
 

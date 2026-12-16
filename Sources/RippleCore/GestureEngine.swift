@@ -79,16 +79,26 @@ public struct GestureContext: Sendable {
 
 public enum WheelMath {
     public static let directions = [
-        "Up", "Upper right", "Right", "Lower right", "Down", "Lower left", "Left", "Upper left",
+        "Up", "Upper right", "Right", "Lower right", "Lower left", "Left", "Upper left", "Top left",
     ]
 
-    /// Index 0 points north. The narrow hysteresis band prevents flicker at a sector boundary.
+    // Eight 36° actions share the arc above a double-width cancel wedge.
+    // Offset by 9° to keep direct up, left and right off sector boundaries.
+    public static let step = Double.pi / 5
+    public static let cancelAngle = 2.25 * step
+    public static func angle(_ index: Int) -> Double {
+        (Double(index < 4 ? index : index + 2) - 2.25) * step
+    }
+
     public static func sector(_ vector: Point, deadZone: Double, current: Int?) -> Int? {
         let threshold = current == nil ? deadZone : deadZone * 0.78
         guard vector.magnitude >= threshold else { return nil }
-        let turn = vector.angle + Double.pi / 2
-        if let current, abs(delta(turn - Double(current) * .pi / 4)) < .pi / 8 + 0.06 { return current }
-        return (Int((turn / (.pi / 4)).rounded()) + 8) % 8
+        let heading = vector.angle
+        guard abs(delta(heading - cancelAngle)) > step else { return nil }
+        if let current, (0..<8).contains(current), abs(delta(heading - angle(current))) < step / 2 + 0.05 {
+            return current
+        }
+        return (0..<8).first { abs(delta(heading - angle($0))) <= step / 2 + 1e-9 }
     }
     public static func delta(_ angle: Double) -> Double { atan2(sin(angle), cos(angle)) }
 }
@@ -134,11 +144,13 @@ public struct GestureEngine: Sendable {
     private var axis: Axis?
     private var previousAngle = 0.0
     private var dialMotion = 0.0
+    public private(set) var dialRotation = 0.0
     private var leftEdgeBand = Set<Edge>()
     private var candidateWindow = false
     private var candidateWheel = false
-    private var wheelRelease: Contact?
-    private var wheelReleaseAt = 0.0
+    private var wheelFinger: Contact?
+    private var steeringSolo = false
+    private var handoffAt = 0.0
     public var wheelPending: Bool { candidateWheel && highCount == 2 && lastTouchCount == 2 && active == nil }
     private var candidateDial = false
     private var pairStart = 0.0
@@ -203,8 +215,18 @@ public struct GestureEngine: Sendable {
         highCount = max(count, highCount)
         let previousCount = lastTouchCount
         lastTouchCount = count
-        if active == .thumb {
-            return handleThumb(contacts, initial: initial, at: time, context: c)
+        if active == .thumb || active == .peek {
+            // Keep the original two fingers anchored. A command finger must
+            // never take over for a lifted anchor or start a middle click.
+            guard
+                firstPair.allSatisfy({ anchor in
+                    guard let current = contacts.first(where: { $0.id == anchor.id }) else { return false }
+                    return (current.point - anchor.point).physical.magnitude < 0.115
+                })
+            else { return cancel() }
+            if active == .peek { return count == 2 ? [] : cancel() }
+            let finger = contacts.first { touch in !firstPair.contains { $0.id == touch.id } }
+            return handleThumb(finger, at: time, context: c)
         }
         if active == .talk && cfg.talkWithOneFinger {
             guard count == 1, contacts[0].id == initial.id, maxTouchMovement < 0.095 else { return cancel() }
@@ -224,23 +246,27 @@ public struct GestureEngine: Sendable {
             guard count == 2 else { return cancel() }
         }
         if active == .wheel {
-            // The last two fingertips rarely leave on exactly the same frame.
-            // Freeze the last sector through a brief staggered lift and commit
-            // only when both leave. A changed finger or continued stroke cancels.
-            if count == 1, let remaining = contacts.first, firstPair.contains(where: { $0.id == remaining.id }) {
-                if let previous = wheelRelease {
-                    guard previous.id == remaining.id, (previous.point - remaining.point).physical.magnitude < 0.065,
-                        time - wheelReleaseAt <= 0.25
-                    else { return cancel() }
-                } else {
-                    wheelRelease = remaining
-                    wheelReleaseAt = time
+            // A quick, staggered release keeps the current selection. If the
+            // remaining fingertip moves, use its handoff position as center.
+            if count == 1, let finger = contacts.first, firstPair.contains(where: { $0.id == finger.id }) {
+                guard let anchor = wheelFinger else {
+                    wheelFinger = finger
+                    handoffAt = time
+                    return []
                 }
-                return []
+                guard finger.id == anchor.id else { return cancel() }
+                if !steeringSolo {
+                    guard (finger.point - anchor.point).physical.magnitude >= 0.025 || time - handoffAt > 0.22 else {
+                        return []
+                    }
+                    steeringSolo = true
+                    origin = anchor.point
+                }
+                return steer(finger.point, config: cfg)
             }
-            guard count == 2, wheelRelease == nil else { return cancel() }
+            guard count == 2, wheelFinger == nil else { return cancel() }
         }
-        if let f = active, [.edges, .peek].contains(f), count != 1 {
+        if active == .edges, count != 1 {
             return cancel()
         }
         // A three-finger tap can arrive in one, two, or three successive frames.
@@ -295,10 +321,6 @@ public struct GestureEngine: Sendable {
         maxTravel = max(maxTravel, delta.physical.magnitude)
         let old = lastPoint ?? anchor
         lastPoint = p
-        if active == .peek {
-            if maxTravel > 0.12 { return cancel() }
-            return []
-        }
         if let edge = activeEdge, active == .edges { return slide(edge, from: old, to: p, context: c) }
 
         if c.has(.edges), elapsed < 0.9 {
@@ -333,24 +355,19 @@ public struct GestureEngine: Sendable {
             active = .talk
             return [.begin(.talk)]
         }
-        if maxTravel <= 0.035, elapsed >= cfg.holdDelay, anchor.y > 0.825 {
-            let x = cfg.bottomAnchorLeft ? anchor.x : 1 - anchor.x
-            if x < 0.265, c.has(.thumb) {
-                active = .thumb
-                return [.begin(.thumb)]
-            }
-            if x > 0.825, c.has(.peek) {
-                active = .peek
-                return [.begin(.peek)]
-            }
-        }
         if maxTravel > 0.25 || elapsed > 1.0 { return cancel() }
         return []
     }
 
     private mutating func steer(_ p: Point, config: Preferences) -> [GestureEvent] {
         guard let origin else { return [] }
-        let index = WheelMath.sector((p - origin).physical, deadZone: config.wheelRadius, current: highlighted)
+        let vector = (p - origin).physical
+        // Keep a short turning radius after long flicks. Excess travel
+        // carries the center along, so changing direction stays easy.
+        let radius = config.wheelRadius * (steeringSolo ? 0.8 : 1)
+        let limit = radius * 1.8
+        if steeringSolo && vector.magnitude > limit { self.origin = p - (p - origin) * (limit / vector.magnitude) }
+        let index = WheelMath.sector(vector, deadZone: radius, current: highlighted)
         guard highlighted != index else { return [] }
         highlighted = index
         return [.highlight(index)]
@@ -374,13 +391,9 @@ public struct GestureEngine: Sendable {
         return [.adjust(action, n)]
     }
 
-    private mutating func handleThumb(
-        _ contacts: [Contact], initial: Contact, at time: Double, context c: GestureContext
-    ) -> [GestureEvent] {
-        guard let anchor = contacts.first(where: { $0.id == initial.id }),
-            (anchor.point - initial.point).physical.magnitude < 0.115, contacts.count <= 2
-        else { return cancel() }
-        guard let finger = contacts.first(where: { $0.id != initial.id }) else { return finishThumb(at: time) }
+    private mutating func handleThumb(_ finger: Contact?, at time: Double, context c: GestureContext) -> [GestureEvent]
+    {
+        guard let finger else { return finishThumb(at: time) }
         guard let down = secondary else {
             lastPoint = nil
             secondary = finger
@@ -457,6 +470,24 @@ public struct GestureEngine: Sendable {
             candidateWheel = false
         }
         if active == nil, maxTouchMovement < 0.042, elapsed >= cfg.holdDelay {
+            // Both contacts must start and remain in the same corner.
+            // Leave the bottom center clear for the two-finger wheel.
+            if starts.count == 2, !(candidateDial && c.dialModifier) {
+                let left = start.x < 0.5
+                let corner: Feature = left == cfg.bottomAnchorLeft ? .thumb : .peek
+                func inside(_ point: Point) -> Bool {
+                    point.y > 0.825 && (left ? point.x < 0.295 : point.x > 0.705)
+                }
+                if c.has(corner),
+                    pair.allSatisfy({ finger in
+                        guard let origin = starts[finger.id] else { return false }
+                        return inside(origin) && inside(finger.point)
+                    })
+                {
+                    active = corner
+                    return [.begin(corner)]
+                }
+            }
             if c.has(.hush), firstPair.allSatisfy({ $0.point.x < 0.295 && $0.point.y < 0.24 }) {
                 active = .hush
                 return [.begin(.hush)]
@@ -476,6 +507,7 @@ public struct GestureEngine: Sendable {
             guard abs(turn) < .pi / 2 else { return cancel() }
             var events: [GestureEvent] = []
             dialMotion += turn
+            dialRotation += turn
             if active == nil, abs(dialMotion) > 0.115, move.physical.magnitude < 0.24 {
                 active = .dial
                 events.append(.begin(.dial))
@@ -585,7 +617,7 @@ public struct GestureEngine: Sendable {
         if let active {
             switch active {
             case .wheel:
-                if wheelRelease != nil, time - wheelReleaseAt > 0.25 { return [.end(.wheel, cancelled: true)] }
+                if wheelFinger != nil, !steeringSolo, time - handoffAt > 0.22 { return [.end(.wheel, cancelled: true)] }
                 if let highlighted { events.append(.choose(highlighted)) }
             case .thumb: events += finishThumb(at: time)
             case .windows:

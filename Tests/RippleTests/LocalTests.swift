@@ -10,8 +10,8 @@ struct LocalTests {
     @Test func wheelUsesOneCircularHitSurface() {
         for d: CGFloat in [112, 192, 332, 380, 700] {
             for index in 0..<8 {
-                for offset in [-0.38, -0.06, 0, 0.06, 0.38] {
-                    let angle = CGFloat(index) * .pi / 4 - .pi / 2 + offset
+                for offset in [-0.30, -0.06, 0, 0.06, 0.30] {
+                    let angle = WheelMath.angle(index) + offset
                     for radius in [0.185, 0.35, 0.49] {
                         let point = CGPoint(x: d * (0.5 + cos(angle) * radius), y: d * (0.5 + sin(angle) * radius))
                         #expect(WheelTarget.at(point, diameter: d) == .sector(index))
@@ -20,6 +20,7 @@ struct LocalTests {
             }
             #expect(WheelTarget.at(CGPoint(x: d / 2, y: d / 2), diameter: d) == .center)
             #expect(WheelTarget.at(.zero, diameter: d) == .outside)
+            #expect(WheelTarget.at(CGPoint(x: d * 0.5, y: d * 0.87), diameter: d) == .cancel)
         }
     }
 
@@ -95,6 +96,11 @@ struct LocalTests {
         gate.release()
         #expect(!gate.accept(.leftMouseUp, event))
         #expect(gate.accept(.mouseMoved, event))
+        gate.active = .peek
+        #expect(!gate.accept(.rightMouseDown, event))
+        #expect(count == 2)
+        gate.release()
+        #expect(!gate.accept(.rightMouseUp, event))
         #expect(gate.accept(.leftMouseDown, event))
         #expect(gate.accept(.leftMouseUp, event))
         #expect(!gate.mouseDown)

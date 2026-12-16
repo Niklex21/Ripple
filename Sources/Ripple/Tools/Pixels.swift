@@ -4,29 +4,28 @@ import SwiftUI
 import RippleCore
 import Vision
 
-/// Fit once, in physical pixels. Leave space for the caption before asking
-/// ScreenCaptureKit for the image so SwiftUI can display it one pixel to one.
+/// Capture at the window's own resolution. A caption can use spare space,
+/// but should never force the window to be resampled.
 struct PeekLayout {
-    static let inset: CGFloat = 16
-    static let footer: CGFloat = 48
+    static let footer: CGFloat = 58
     let panel: CGSize
     let scale: CGFloat
 
-    func pixels(for points: CGSize, sourceScale: CGFloat) -> CGSize {
+    static func pixels(for points: CGSize, sourceScale: CGFloat) -> CGSize {
         guard points.width > 0, points.height > 0 else { return .zero }
-        let room = CGSize(
-            width: max(1, panel.width - 2 * Self.inset), height: max(1, panel.height - 2 * Self.inset - Self.footer))
-        let ratio = min(
-            max(1, sourceScale), scale, room.width * scale / points.width, room.height * scale / points.height)
-        return CGSize(
-            width: max(1, (points.width * ratio).rounded()), height: max(1, (points.height * ratio).rounded()))
+        let ratio = max(1, sourceScale)
+        return CGSize(width: (points.width * ratio).rounded(), height: (points.height * ratio).rounded())
     }
 
     func frame(for image: CGSize) -> CGRect {
-        let fit = pixels(for: CGSize(width: image.width / scale, height: image.height / scale), sourceScale: scale)
-        let x = ((panel.width * scale - fit.width) / 2).rounded(.down)
-        let y = (((panel.height - Self.footer) * scale - fit.height) / 2).rounded(.down)
-        return CGRect(x: x / scale, y: y / scale, width: fit.width / scale, height: fit.height / scale)
+        guard image.width > 0, image.height > 0, scale > 0 else { return .zero }
+        let width = panel.width * scale, height = panel.height * scale
+        let factor = min(1, width / image.width, height / image.height)
+        let w = (image.width * factor).rounded(), h = (image.height * factor).rounded()
+        let caption = height - h >= Self.footer * scale ? Self.footer * scale : 0
+        return CGRect(
+            x: floor((width - w) / 2) / scale, y: floor((height - h - caption) / 2) / scale,
+            width: w / scale, height: h / scale)
     }
 }
 
@@ -58,7 +57,7 @@ enum Pixels {
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
     }
 
-    static func previous(_ pid: pid_t, windowID: CGWindowID?, layout: PeekLayout) async throws
+    static func previous(_ pid: pid_t, windowID: CGWindowID?) async throws
         -> CGImage
     {
         guard CGPreflightScreenCaptureAccess() else { throw PixelError.unavailable }
@@ -75,7 +74,7 @@ enum Pixels {
         config.ignoreShadowsSingleWindow = true
         config.showsCursor = false
         let size = filter.contentRect.isEmpty ? target.frame.size : filter.contentRect.size
-        let pixels = layout.pixels(for: size, sourceScale: CGFloat(filter.pointPixelScale))
+        let pixels = PeekLayout.pixels(for: size, sourceScale: CGFloat(filter.pointPixelScale))
         guard pixels.width > 0, pixels.height > 0 else { throw PixelError.noWindow }
         config.captureResolution = .best
         config.scalesToFit = false
@@ -114,13 +113,17 @@ struct PeekSurface: View {
             if let cg = state.image {
                 let layout = PeekLayout(panel: proxy.size, scale: scale)
                 let rect = layout.frame(for: CGSize(width: cg.width, height: cg.height))
-                Image(decorative: cg, scale: scale, orientation: .up).resizable().interpolation(.high)
-                    .frame(width: rect.width, height: rect.height)
-                    .clipShape(RoundedRectangle(cornerRadius: 17))
-                    .overlay(RoundedRectangle(cornerRadius: 17).stroke(.white.opacity(0.35), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.4), radius: 20, y: 9)
-                    .position(x: rect.midX, y: rect.midY)
-                caption.position(x: proxy.size.width / 2, y: rect.maxY + 29)
+                let native = rect.width * scale == CGFloat(cg.width) && rect.height * scale == CGFloat(cg.height)
+                let image = Image(decorative: cg, scale: scale, orientation: .up)
+                Group {
+                    if native { image.interpolation(.none) } else { image.resizable().interpolation(.high) }
+                }
+                .frame(width: rect.width, height: rect.height)
+                .shadow(color: .black.opacity(0.4), radius: 20, y: 9)
+                .position(x: rect.midX, y: rect.midY)
+                if proxy.size.height - rect.maxY >= PeekLayout.footer {
+                    caption.position(x: proxy.size.width / 2, y: rect.maxY + PeekLayout.footer / 2)
+                }
             } else {
                 VStack(spacing: 12) {
                     VStack(spacing: 12) {
@@ -131,7 +134,7 @@ struct PeekSurface: View {
                     caption
                 }.frame(width: proxy.size.width, height: proxy.size.height)
             }
-        }.opacity(state.opacity)
+        }.ignoresSafeArea().opacity(state.opacity)
     }
 
     private var caption: some View {
@@ -160,8 +163,7 @@ final class Peek {
         state.hint = settings.peekOnClick ? "Lift to return  ·  Click to switch" : "Lift to return"
         let allowed = CGPreflightScreenCaptureAccess()
         state.message = allowed ? "Loading preview…" : "Allow Screen Recording for a window preview"
-        let rect = screen.visibleFrame.integral
-        let layout = PeekLayout(panel: rect.size, scale: screen.backingScaleFactor)
+        let rect = screen.frame
         let p = FloatingPanel(frame: rect)
         p.host(PeekSurface(state: state))
         p.show()
@@ -170,7 +172,7 @@ final class Peek {
         request = Task {
             do {
                 let picture = try await Pixels.previous(
-                    app.processIdentifier, windowID: destination.reference?.id, layout: layout)
+                    app.processIdentifier, windowID: destination.reference?.id)
                 try Task.checkCancellation()
                 state.image = picture
             } catch {

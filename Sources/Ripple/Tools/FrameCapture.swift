@@ -4,6 +4,23 @@ import RippleCore
 
 @MainActor @Observable
 final class FrameState {
+    var stillInstalled = false
+    var saveToStill = false
+    var options: [FrameChoice] {
+        FrameChoice.options(saveToStill: saveToStill, installed: stillInstalled)
+    }
+    var highlighted: FrameChoice? { selection.choice?.resolved(saveToStill: saveToStill) }
+    func key(_ code: UInt16, command: Bool) -> FrameChoice? {
+        if command { return code == 1 && options.contains(.still) ? .still : nil }
+        switch code {
+        case 123: return .copy
+        case 124: return saveToStill ? .still : .pin
+        case 125: return .draft
+        case 126: return .text
+        case 35: return saveToStill ? .pin : nil
+        default: return nil
+        }
+    }
     var selection = FrameSelection()
     var physical = false
     var submit: ((FrameChoice) -> Void)?
@@ -66,19 +83,21 @@ struct FrameSurface: View {
                     if (crop?.midY ?? 0) < proxy.size.height * 0.62 { Spacer() }
                     HStack(spacing: 12) {
                         if selection.ready {
-                            ForEach(FrameChoice.allCases) { choice in
+                            ForEach(state.options) { choice in
+                                let shortcut = choice.shortcut(saveToStill: state.saveToStill)
                                 Button {
                                     state.submit?(choice)
                                 } label: {
                                     HStack(spacing: 6) {
                                         Image(systemName: choice.icon)
                                         Text(choice.title)
-                                        Text(choice.arrow).font(.system(size: 14, weight: .medium))
+                                        Text(shortcut).font(.system(size: 14, weight: .medium))
                                     }.padding(.horizontal, 12).frame(height: 34)
-                                        .foregroundStyle(choice == selection.choice ? .white : Color.ink)
+                                        .foregroundStyle(choice == state.highlighted ? .white : Color.ink)
                                         .background(
-                                            choice == selection.choice ? .accentFill : Color.cloud, in: Capsule())
-                                }.buttonStyle(PlainPress()).help("Swipe or press \(choice.arrow)")
+                                            choice == state.highlighted ? .accentFill : Color.cloud, in: Capsule())
+                                }.buttonStyle(PlainPress()).help(
+                                    choice == .still ? "Import into Still’s searchable history" : "Press \(shortcut)")
                             }
                         } else {
                             Image(systemName: "viewfinder").foregroundStyle(Color.iris)
@@ -110,7 +129,7 @@ final class FrameCapture {
     let reader = TextReadout()
     var showing: Bool { task != nil || overlay != nil }
 
-    func begin() {
+    func begin(saveToStill: Bool) {
         guard !showing, let screen = NSScreen.atPointer else { return }
         task = Task { [weak self] in
             do {
@@ -119,7 +138,7 @@ final class FrameCapture {
                 let cg = try await Pixels.screen(screen)
                 try Task.checkCancellation()
                 self?.task = nil
-                self?.present(cg, on: screen)
+                self?.present(cg, on: screen, saveToStill: saveToStill)
             } catch {
                 guard !Task.isCancelled else { return }
                 self?.task = nil
@@ -129,9 +148,11 @@ final class FrameCapture {
         }
     }
 
-    private func present(_ cg: CGImage, on screen: NSScreen) {
+    private func present(_ cg: CGImage, on screen: NSScreen, saveToStill: Bool) {
         let panel = FloatingPanel(frame: screen.frame, interactive: true, key: true)
         let state = FrameState()
+        state.stillInstalled = StillBridge.application != nil
+        state.saveToStill = saveToStill
         state.submit = { [weak self] in self?.complete($0) }
         state.cancel = { [weak self] in self?.dismiss() }
         self.state = state
@@ -142,14 +163,9 @@ final class FrameCapture {
         panel.show()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
             guard let self, e.window === self.overlay else { return e }
-            switch e.keyCode {
-            case 53: self.dismiss()
-            case 123: self.complete(.copy)
-            case 124: self.complete(.pin)
-            case 125: self.complete(.draft)
-            case 126: self.complete(.text)
-            default: return e
-            }
+            if e.keyCode == 53 { self.dismiss(); return nil }
+            guard let choice = self.state?.key(e.keyCode, command: e.modifierFlags.contains(.command)) else { return e }
+            if !e.isARepeat { self.complete(choice) }
             return nil
         }
     }
@@ -165,7 +181,7 @@ final class FrameCapture {
         if contacts.count >= 2 { state.physical = true }
         guard state.physical else { return false }
         if let result = state.selection.update(contacts) {
-            complete(result)
+            complete(result.resolved(saveToStill: state.saveToStill))
             return false
         }
         return !contacts.isEmpty
@@ -199,6 +215,16 @@ final class FrameCapture {
             let ok = DocumentWindows.copyImage(crop, scale: scale)
             report?(ok ? "checkmark" : "xmark", ok ? "Copied image" : "Couldn’t copy this image")
         case .text: reader.read(crop, report: report)
+        case .still:
+            Task {
+                do {
+                    try await StillBridge.send(crop)
+                    report?("checkmark", "Sent to Still")
+                } catch {
+                    windowController.open(crop, scale: scale, draft: false)
+                    report?("exclamationmark.circle", "Couldn’t reach Still. Pinned the crop instead.")
+                }
+            }
         case .pin, .draft:
             windowController.open(crop, scale: scale, draft: choice == .draft)
         }

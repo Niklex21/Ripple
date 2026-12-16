@@ -122,7 +122,7 @@ struct MenuEditor: View {
                 model.slot = i
             } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "arrow.up").rotationEffect(.degrees(Double(i) * 45)).font(
+                    Image(systemName: "arrow.up").rotationEffect(.radians(WheelMath.angle(i) + .pi / 2)).font(
                         .system(size: 14, weight: .medium)
                     ).foregroundStyle(selected ? Color.iris : Color.detail)
                         .frame(width: 23, height: 23)

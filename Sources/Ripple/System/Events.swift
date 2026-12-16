@@ -206,7 +206,8 @@ final class EventGate {
                 // if Tap to Click is on. Never deliver its matching up alone.
                 if claimed || (button == 0 && now < edgeTapUntil) {
                     ignoredButtonUps.insert(button)
-                    if active == .peek && button == 0 { _ = onPeekClick?() }
+                    // macOS can report the physical two-finger press as a secondary click.
+                    if active == .peek && button <= 1 { _ = onPeekClick?() }
                     return false
                 }
                 pointer.cancel()

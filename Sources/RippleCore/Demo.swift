@@ -25,16 +25,22 @@ public enum Demo {
         guard u < 0.91 else { return [] }
         switch feature {
         case .wheel:
-            let pull = ramp(0.06, 0.28), slide = ramp(0.33, 0.58), arc = ramp(0.57, 0.78)
-            let x = 0.5 + slide * 0.118, y = 0.965 - pull * 0.148 - slide * 0.22 + arc * 0.20
-            return [point(x - 0.064, y), point(x + 0.064, y, 2)]
+            let y = 0.965 - ramp(0.06, 0.28) * 0.148
+            if u < 0.34 { return [point(0.436, y), point(0.564, y, 2)] }
+            let angle = -.pi / 2 + ramp(0.48, 0.81) * .pi / 2
+            let radius = 0.10 * ramp(0.36, 0.48)
+            return [point(0.564 + radius * cos(angle) / 1.6, y + radius * sin(angle), 2)]
         case .thumb:
-            let thumb = point(config.bottomAnchorLeft ? 0.14 : 0.86, 0.91)
-            if (0.35...0.43).contains(u) { return [thumb, point(0.65, 0.44, 2)] }
-            return u >= 0.56 && u < 0.86 ? [thumb, point(0.37 + 0.32 * ramp(0.56, 0.82), 0.46, 3)] : [thumb]
+            let x = config.bottomAnchorLeft ? 0.15 : 0.85
+            let anchors = [point(x - 0.065, 0.91), point(x + 0.065, 0.91, 2)]
+            if (0.35...0.43).contains(u) { return anchors + [point(0.65, 0.44, 3)] }
+            return u >= 0.56 && u < 0.86 ? anchors + [point(0.37 + 0.32 * ramp(0.56, 0.82), 0.46, 4)] : anchors
         case .edges:
             return [point(0.98 - 0.16 * ramp(0.45, 0.58), 0.82 - 0.36 * ramp(0.05, 0.44) - 0.28 * ramp(0.6, 0.85))]
-        case .peek: return [point(config.bottomAnchorLeft ? 0.927 : 0.073, 0.91, 1, 0.22 + 0.6 * ramp(0.5, 0.75))]
+        case .peek:
+            let x = config.bottomAnchorLeft ? 0.85 : 0.15
+            let pressure = 0.22 + 0.6 * ramp(0.5, 0.75)
+            return [point(x - 0.065, 0.91, 1, pressure), point(x + 0.065, 0.91, 2, pressure)]
         case .windows:
             let x = 0.35 + 0.17 * ramp(0.06, 0.29) + 0.10 * ramp(0.55, 0.82)
             return [point(x, 0.42), point(x + 0.16, 0.42, 2)]

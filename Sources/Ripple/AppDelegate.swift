@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMe
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         running = true
+        Task.detached(priority: .background) { StillBridge.cleanExpired() }
         model.onShow = { [weak self] in self?.show() }
         model.onLoginAction = { [weak self] in self?.configureLogin() }
         model.loginStatus = BackgroundService.status

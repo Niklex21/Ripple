@@ -35,7 +35,7 @@ enum Verification {
                 to: destination.appendingPathComponent(name + ".png"))
         }
         model.page = .live
-        model.live.contacts = [Contact(1, 0.12, 0.92, 0.64), Contact(2, 0.68, 0.35, 0.22)]
+        model.live.contacts = [Contact(1, 0.08, 0.92, 0.64), Contact(2, 0.21, 0.91), Contact(3, 0.68, 0.35, 0.22)]
         model.live.feature = .thumb
         model.live.currentProfile = Profile(.browser)
         model.live.title = "Next tab"
@@ -75,7 +75,7 @@ enum Verification {
         for icon in symbols.sorted() where NSImage(systemSymbolName: icon, accessibilityDescription: nil) == nil {
             throw Failure.state("Missing symbol: \(icon)")
         }
-        print("Rendered", pages.count + (all ? 15 : 4), "views")
+        print("Rendered", pages.count + (all ? 17 : 4), "views")
     }
 
     static func snapshot<V: View>(_ view: V, size: CGSize, to file: URL) throws {
@@ -126,6 +126,7 @@ enum Verification {
             throw Failure.state("Couldn’t create test image")
         }
         let frame = FrameState()
+        frame.stillInstalled = true
         frame.pointer(CGPoint(x: 258, y: 104), CGPoint(x: 672, y: 528), in: size, end: true)
         try snapshot(FrameSurface(picture: cg, state: frame), size: size, to: url("framing"))
         guard let crop = frame.selection.rect?.scaled(to: CGSize(width: cg.width, height: cg.height)),
@@ -138,6 +139,15 @@ enum Verification {
         peek.hint = "Lift to return  ·  Click to switch"
         try snapshot(PeekSurface(state: peek).background(Color.cloud), size: size, to: url("peek-overlay"))
         let feedback = FeedbackState()
+        let dial = DialState()
+        dial.reading = DialReading(action: .volume, level: 0.68)
+        try snapshot(
+            DialSurface(state: dial).background(Color.cloud), size: CGSize(width: 266, height: 266),
+            to: url("dial-level"))
+        dial.reading = DialReading(action: .zoom, steps: -3, rotation: -0.8)
+        try snapshot(
+            DialSurface(state: dial).background(Color.cloud), size: CGSize(width: 266, height: 266),
+            to: url("dial-relative"))
         feedback.icon = "speaker.wave.2.fill"
         feedback.label = "Volume  67%"
         feedback.level = 0.67

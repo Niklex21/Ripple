@@ -70,7 +70,7 @@ struct Trackpad: View {
                         }
                     }
                 }
-                if focus == nil || [.thumb, .peek, .talk, .hush, .wheel].contains(focus) {
+                if focus == nil || [.talk, .hush, .wheel].contains(focus) {
                     ForEach([Feature.hush, .talk, .thumb, .peek, .wheel]) { f in
                         if focus == nil || f == focus {
                             let p = location(f)
@@ -101,7 +101,14 @@ struct Trackpad: View {
                         .transition(.opacity.combined(with: .scale(scale: 0.94)))
                     }
                 }
-                if let change = reader.adjustment, focus == nil || focus == reader.feature {
+                if reader.feature == .dial, let change = reader.adjustment, focus == nil || focus == .dial {
+                    DialGauge(
+                        reading: DialReading(
+                            action: change, level: reader.displayedLevel(for: change),
+                            steps: reader.steps, rotation: reader.dialRotation), diameter: min(214, h * 0.84)
+                    )
+                    .allowsHitTesting(false)
+                } else if let change = reader.adjustment, focus == nil || focus == reader.feature {
                     AdjustmentReadout(reader: reader, action: change, small: w < 400)
                         .allowsHitTesting(false)
                 }
@@ -153,7 +160,7 @@ struct Trackpad: View {
         .padding(.horizontal, small ? 7 : 11).frame(height: small ? 23 : 28)
         .background(active ? f.color : f.color.opacity(0.097), in: Capsule())
         .onHover { over in if over { hovering = f } else if hovering == f { hovering = nil } }
-        .onTapGesture { select(f) }.accessibilityLabel(f.title).help(f.hint)
+        .onTapGesture { select(f) }.accessibilityLabel(f.title).help(model.hint(for: f))
     }
 }
 
@@ -281,9 +288,13 @@ private struct PadDiagram: View {
                 ctx.stroke(path, with: .color(feature.color), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
             }
             switch feature {
-            case .thumb:
-                arrow(pt(0.32, 0.5), pt(0.74, 0.5)); dot(0.32, 0.5); dot(alternate ? 0.80 : 0.20, 0.76, held: true)
-            case .peek: dot(alternate ? 0.14 : 0.86, 0.72, held: true)
+            case .thumb, .peek:
+                let center: CGFloat = (feature == .thumb) != alternate ? 0.15 : 0.85
+                dot(center - 0.065, 0.89, held: true)
+                dot(center + 0.065, 0.89, held: true)
+                if feature == .thumb {
+                    arrow(pt(0.32, 0.5), pt(0.74, 0.5)); dot(0.32, 0.5)
+                }
             case .talk:
                 if oneFinger {
                     dot(0.5, 0.1, held: true)

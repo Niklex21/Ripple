@@ -64,7 +64,7 @@ extension Verification {
                         try press(1010, 185 + CGFloat(i) * 47)
                         guard model.slot == i else { throw Failure.state("Command list selection") }
                         let other = (i + 4) % 8
-                        let a = Double(other) * Double.pi / 4 - Double.pi / 2
+                        let a = WheelMath.angle(other)
                         try press(514 + 131 * cos(a), 312 + 131 * sin(a))
                         guard model.slot == other else {
                             throw Failure.state("Radial selection \(other) got \(model.slot) after \(count) actions")
@@ -109,7 +109,7 @@ extension Verification {
         overlay.host(MenuSurface(state: state))
         settle()
         for i in 0..<8 {
-            let a = Double(i) * Double.pi / 4 - Double.pi / 2
+            let a = WheelMath.angle(i)
             try press(200 + 113 * cos(a), 221 + 113 * sin(a), in: overlay)
         }
         try press(200, 221, in: overlay)
@@ -155,6 +155,17 @@ extension Verification {
         for x: CGFloat in [348, 476, 588, 696, 792] { try press(x, 682, in: overlay) }
         guard selected == [.copy, .text, .pin, .draft], dismissed else {
             throw Failure.state("Capture commands " + String(describing: selected))
+        }
+        frame.stillInstalled = true
+        settle()
+        try press(740, 682, in: overlay)
+        guard selected.count == 5, selected.last == .still else { throw Failure.state("Still import button") }
+        frame.saveToStill = true
+        settle()
+        try press(540, 682, in: overlay)
+        try press(775, 682, in: overlay)
+        guard selected.count == 7, selected.suffix(2) == [.still, .pin] else {
+            throw Failure.state("Still and Pin buttons after reassignment " + String(describing: selected))
         }
         var penCommands: [String] = []
         let pen = Pen(Preferences())
@@ -236,7 +247,7 @@ extension Verification {
                 throw Failure.state("Practice replay " + feature.title + " " + String(describing: titles))
             }
         }
-        guard presses == 2 else { throw Failure.state("Expected one tactile pulse per second-finger contact") }
+        guard presses == 2 else { throw Failure.state("Expected one tactile pulse per command finger contact") }
         model.page = .feature(.edges)
         for _ in 0..<2 {
             emit([Contact(1, 0.98, 0.43)], timestamp)
@@ -280,8 +291,9 @@ extension Verification {
             throw Failure.state("Stale input committed a selection")
         }
         model.page = .feature(.peek)
-        emit([Contact(1, 0.93, 0.91)], timestamp + 0.3)
-        emit([Contact(1, 0.93, 0.91)], timestamp + 0.7)
+        let peekPair = [Contact(1, 0.93, 0.91), Contact(2, 0.8, 0.92)]
+        emit(peekPair, timestamp + 0.3)
+        emit(peekPair, timestamp + 0.7)
         guard model.live.feature == .peek else { throw Failure.state("Missing practice peek") }
         coordinator.gate.onTimeout?()
         emit([], timestamp + 0.8)

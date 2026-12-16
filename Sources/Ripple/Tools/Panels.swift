@@ -60,7 +60,7 @@ struct MenuSurface: View {
         ZStack {
             WheelView(
                 profile: state.profile, selected: state.highlighted, diameter: 332, overlay: true,
-                center: state.clickable ? "Cancel" : "Release",
+                center: "Cancel",
                 onSlot: state.clickable ? { i in state.select?(i) } : nil,
                 onCenter: state.clickable ? { state.select?(nil) } : nil)
             Text(state.preview ? "Preview  ·  \(state.profile.name)" : state.profile.name)
@@ -137,6 +137,26 @@ struct FeedbackSurface: View {
 final class Panels {
     let menu = MenuState()
     let feedback = FeedbackState()
+    let dial = DialState()
+    private var dialPanel: FloatingPanel?
+    var showingDial: Bool { dialPanel != nil }
+
+    func showDial(_ reading: DialReading) {
+        guard let screen = NSScreen.atPointer else { return }
+        hideFeedback()
+        dial.reading = reading
+        let panel = FloatingPanel(
+            frame: FloatingPanel.frameAround(
+                NSEvent.mouseLocation, size: CGSize(width: 266, height: 266), on: screen))
+        panel.host(DialSurface(state: dial))
+        panel.show()
+        dialPanel = panel
+    }
+
+    func closeDial() {
+        dialPanel?.orderOut(nil)
+        dialPanel = nil
+    }
     private var wheelPanel: FloatingPanel?
     private var outsideMonitor: Any?
     private var localMonitor: Any?
@@ -278,6 +298,7 @@ final class Panels {
         }
     }
     func dismiss() {
+        closeDial()
         closeMenu()
         hideFeedback()
         previewWindows([])
