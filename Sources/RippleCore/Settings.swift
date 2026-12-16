@@ -460,6 +460,13 @@ public struct Preferences: Codable, Equatable, Sendable {
     public var pairWindows = true
     public var throwToDisplay = true
     public var peekOnClick = true
+    public static let defaultPeekSize = 0.80
+    public static let peekSizeRange = 0.70...1.0
+    private var peekSizeOverride: Double?
+    public var peekSize: Double {
+        get { peekSizeOverride?.limited(Self.peekSizeRange) ?? Self.defaultPeekSize }
+        set { peekSizeOverride = newValue == Self.defaultPeekSize ? nil : newValue.limited(Self.peekSizeRange) }
+    }
     public var peekOpacity = 1.0
     public var talkZoom = true
     public var talkTeams = true

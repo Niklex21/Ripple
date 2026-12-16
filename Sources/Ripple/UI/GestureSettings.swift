@@ -98,6 +98,11 @@ struct GestureSettings: View {
                     title: "Click to switch", info: "A physical click while peeking brings that window forward.",
                     value: model.setting(\.peekOnClick))
                 Hairline()
+                RangeRow(
+                    "Maximum preview size", info: "Relative to the screen. Smaller windows stay at their native size.",
+                    model.setting(\.peekSize), Preferences.peekSizeRange, step: 0.05
+                ) { "\(Int(($0 * 100).rounded()))%" }
+                Hairline()
                 RangeRow("Preview opacity", model.setting(\.peekOpacity), 0.5...1, step: 0.05) {
                     "\(($0*100).rounded().formatted())%"
                 }

@@ -4,12 +4,13 @@ import SwiftUI
 import RippleCore
 import Vision
 
-/// Capture at the window's own resolution. A caption can use spare space,
-/// but should never force the window to be resampled.
+/// Keep capture at native resolution. Fit once inside the chosen screen
+/// fraction, with the caption using only the space left below the image.
 struct PeekLayout {
     static let footer: CGFloat = 58
     let panel: CGSize
     let scale: CGFloat
+    var fraction: CGFloat = Preferences.defaultPeekSize
 
     static func pixels(for points: CGSize, sourceScale: CGFloat) -> CGSize {
         guard points.width > 0, points.height > 0 else { return .zero }
@@ -18,13 +19,12 @@ struct PeekLayout {
     }
 
     func frame(for image: CGSize) -> CGRect {
-        guard image.width > 0, image.height > 0, scale > 0 else { return .zero }
+        guard image.width > 0, image.height > 0, scale > 0, panel.width > 0, panel.height > 0 else { return .zero }
         let width = panel.width * scale, height = panel.height * scale
-        let factor = min(1, width / image.width, height / image.height)
-        let w = (image.width * factor).rounded(), h = (image.height * factor).rounded()
-        let caption = height - h >= Self.footer * scale ? Self.footer * scale : 0
+        let factor = min(1, floor(width * fraction) / image.width, floor(height * fraction) / image.height)
+        let w = max(1, (image.width * factor).rounded()), h = max(1, (image.height * factor).rounded())
         return CGRect(
-            x: floor((width - w) / 2) / scale, y: floor((height - h - caption) / 2) / scale,
+            x: floor((width - w) / 2) / scale, y: floor((height - h) / 2) / scale,
             width: w / scale, height: h / scale)
     }
 }
@@ -103,6 +103,7 @@ final class PeekState {
     var hint = ""
     var message = ""
     var opacity: Double = 1
+    var fraction = Preferences.defaultPeekSize
 }
 
 struct PeekSurface: View {
@@ -111,7 +112,7 @@ struct PeekSurface: View {
     var body: some View {
         GeometryReader { proxy in
             if let cg = state.image {
-                let layout = PeekLayout(panel: proxy.size, scale: scale)
+                let layout = PeekLayout(panel: proxy.size, scale: scale, fraction: state.fraction)
                 let rect = layout.frame(for: CGSize(width: cg.width, height: cg.height))
                 let native = rect.width * scale == CGFloat(cg.width) && rect.height * scale == CGFloat(cg.height)
                 let image = Image(decorative: cg, scale: scale, orientation: .up)
@@ -160,6 +161,7 @@ final class Peek {
         state.name = app.localizedName ?? "Last app"
         state.icon = app.icon
         state.opacity = settings.peekOpacity
+        state.fraction = settings.peekSize
         state.hint = settings.peekOnClick ? "Lift to return  ·  Click to switch" : "Lift to return"
         let allowed = CGPreflightScreenCaptureAccess()
         state.message = allowed ? "Loading preview…" : "Allow Screen Recording for a window preview"
