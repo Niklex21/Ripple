@@ -288,13 +288,14 @@ private struct PadDiagram: View {
                 ctx.stroke(path, with: .color(feature.color), style: StrokeStyle(lineWidth: 2.2, lineCap: .round))
             }
             switch feature {
-            case .thumb, .peek:
-                let center: CGFloat = (feature == .thumb) != alternate ? 0.15 : 0.85
+            case .peek:
+                dot(alternate ? 0.11 : 0.89, 0.91, held: true)
+                dot(alternate ? 0.21 : 0.79, 0.73, held: true)
+            case .thumb:
+                let center: CGFloat = alternate ? 0.85 : 0.15
                 dot(center - 0.065, 0.89, held: true)
                 dot(center + 0.065, 0.89, held: true)
-                if feature == .thumb {
-                    arrow(pt(0.32, 0.5), pt(0.74, 0.5)); dot(0.32, 0.5)
-                }
+                arrow(pt(0.32, 0.5), pt(0.74, 0.5)); dot(0.32, 0.5)
             case .talk:
                 if oneFinger {
                     dot(0.5, 0.1, held: true)

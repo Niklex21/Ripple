@@ -40,7 +40,7 @@ public enum Demo {
         case .peek:
             let x = config.bottomAnchorLeft ? 0.85 : 0.15
             let pressure = 0.22 + 0.6 * ramp(0.5, 0.75)
-            return [point(x - 0.065, 0.91, 1, pressure), point(x + 0.065, 0.91, 2, pressure)]
+            return [point(x, 0.92, 1, pressure), point(x, 0.69, 2, pressure)]
         case .windows:
             let x = 0.35 + 0.17 * ramp(0.06, 0.29) + 0.10 * ramp(0.55, 0.82)
             return [point(x, 0.42), point(x + 0.16, 0.42, 2)]

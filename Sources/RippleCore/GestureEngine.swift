@@ -470,20 +470,28 @@ public struct GestureEngine: Sendable {
             candidateWheel = false
         }
         if active == nil, maxTouchMovement < 0.042, elapsed >= cfg.holdDelay {
-            // Both contacts must start and remain in the same corner.
-            // Leave the bottom center clear for the two-finger wheel.
-            if starts.count == 2, !(candidateDial && c.dialModifier) {
+            if starts.count == 2, !(candidateDial && c.dialModifier),
+                let a = starts[pair[0].id], let b = starts[pair[1].id]
+            {
                 let left = start.x < 0.5
                 let corner: Feature = left == cfg.bottomAnchorLeft ? .thumb : .peek
-                func inside(_ point: Point) -> Bool {
-                    point.y > 0.825 && (left ? point.x < 0.295 : point.x > 0.705)
+                func onSide(_ x: Double) -> Bool { left ? x < 0.295 : x > 0.705 }
+                func inside(_ point: Point) -> Bool { point.y > 0.825 && onSide(point.x) }
+                let firstAnchored = inside(a) && inside(pair[0].point)
+                let secondAnchored = inside(b) && inside(pair[1].point)
+                let matches: Bool
+                if corner == .peek {
+                    // One stable corner anchor, with its partner at any angle.
+                    // Measure in pad heights and keep the midpoint clear of the wheel.
+                    let reach = 0.33
+                    matches =
+                        (firstAnchored || secondAnchored)
+                        && onSide((a.x + b.x) / 2) && onSide(center.x)
+                        && (b - a).physical.magnitude <= reach && v.magnitude <= reach
+                } else {
+                    matches = firstAnchored && secondAnchored
                 }
-                if c.has(corner),
-                    pair.allSatisfy({ finger in
-                        guard let origin = starts[finger.id] else { return false }
-                        return inside(origin) && inside(finger.point)
-                    })
-                {
+                if matches && c.has(corner) {
                     active = corner
                     return [.begin(corner)]
                 }

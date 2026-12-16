@@ -306,6 +306,55 @@ final class GestureTests: XCTestCase {
         }
     }
 
+    func testPeekAcceptsNearbyFingersAtEveryAngleInEitherCorner() {
+        for right in [true, false] {
+            let x = right ? 0.85 : 0.15
+            for degrees in stride(from: 0, through: 180, by: 5) {
+                let angle = Double(degrees) * .pi / 180
+                for anchorFirst in [true, false] {
+                    var s = Session()
+                    s.context.preferences.bottomAnchorLeft = right
+                    let a = pad(x, 0.93, anchorFirst ? 1 : 2)
+                    let b = pad(x + 0.22 * cos(angle) / 1.6, 0.93 - 0.22 * sin(angle), anchorFirst ? 2 : 1)
+                    s.feed([anchorFirst ? a : b])
+                    s.feed([a, b], 0.08)
+                    XCTAssertEqual(s.feed([b, a], 0.20), [])
+                    XCTAssertEqual(s.feed([a, b], 0.15), [.begin(.peek)])
+                    XCTAssertEqual(s.engine.clickPeek(), [.switchWindow])
+                    XCTAssertEqual(s.feed([a]), [.end(.peek, cancelled: true)])
+                }
+            }
+        }
+    }
+
+    func testPeekRejectsDistantPairsMissingAnchorsAndCenterHolds() {
+        for pair in [
+            [pad(0.86, 0.93), pad(0.86, 0.58, 2)],
+            [pad(0.97, 0.91), pad(0.74, 0.91, 2)],
+            [pad(0.88, 0.80), pad(0.87, 0.68, 2)],
+            [pad(0.73, 0.92), pad(0.64, 0.76, 2)],
+            [pad(0.12, 0.92), pad(0.12, 0.69, 2)],
+        ] {
+            var s = Session()
+            s.feed(pair)
+            XCTAssertEqual(s.feed(pair, 0.45), [])
+            XCTAssertNil(s.engine.active)
+        }
+    }
+
+    func testVerticalPeekDoesNotClaimScrollingOrDisabledGestures() {
+        let pair = [pad(0.88, 0.93), pad(0.88, 0.69, 2)]
+        var scroll = Session()
+        scroll.feed(pair)
+        scroll.feed([pad(0.88, 0.87), pad(0.88, 0.63, 2)], 0.12)
+        scroll.feed(pair, 0.35)
+        XCTAssertTrue(scroll.events.isEmpty)
+        var disabled = Session()
+        disabled.context.profile.disabled.insert(.peek)
+        disabled.feed(pair)
+        XCTAssertEqual(disabled.feed(pair, 0.4), [])
+    }
+
     func testBothCornerContactsMustHoldAndStay() {
         for left in [true, false] {
             for x in [0.15, 0.85] {

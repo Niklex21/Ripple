@@ -41,7 +41,7 @@ public enum Feature: String, CaseIterable, Codable, Identifiable, Sendable {
             "Hold two fingers in the lower left. Use a third finger to tap either half, slide across, or swipe up or down."
         case .edges: "Start at an edge and slide along it. Drift inward as you move for finer adjustments."
         case .peek:
-            "Hold two fingers in the lower right to preview the window behind this one. Lift to return or click to switch."
+            "Hold one finger in the lower right and another close by at any angle. Lift to return or click to switch."
         case .windows:
             "Point at a title bar. Swipe two fingers sideways to tile, pinch to minimize or spread to fill the screen."
         case .dial: "Hold the modifier and turn two fingers like a knob. Spread them farther apart for finer control."
